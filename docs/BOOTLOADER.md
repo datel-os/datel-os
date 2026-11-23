@@ -30,6 +30,12 @@ The watchdog is off unless it is asked for (`k1os-slot arm 30`, or `WATCHDOG=30 
 
 **The start is a second shorter.** U-Boot no longer waits a second for a key on a console nobody has connected: its second stage took 1.67 s and takes 0.66 s (`k1_ubms=` on the kernel command line says so at every start). A key held on J1 when U-Boot starts still stops it, and `fw_setenv bootdelay 3` brings the wait back. Reading the kernel from the eMMC was already done with four data lines at 24 MHz; there was nothing to gain there.
 
+**The environment has a backup**, since 23 November 2026. U-Boot keeps one copy of its environment and falls back to the built-in defaults, silently, whenever that copy cannot be read or fails its CRC; `k1slot` then took that for a first start and saved the defaults over it. That happened once while a new build was tried, and it would end a trial for good after a power cut in the middle of a write. Now:
+* `k1slot` keeps a second copy right behind the first (sectors 914 to 977, the same format; `fw_setenv` in Linux goes on writing the first one only). At every start a valid first copy that differs from the backup is copied over it, so the backup is at most one change behind.
+* When U-Boot runs on its defaults, the first copy is read again; if it is still not valid, a valid backup is imported and written back; the defaults are saved only where the first copy is blank, as the stock bootloader leaves it. A first copy that holds anything else is left alone and nothing is saved in that start.
+
+Tried on the printer: after one counted start the first copy was damaged (16 bytes), and the next start came up with the backup's state, counted on from it (`k1_bootcount` 1 to 2) and wrote a valid first copy again. With both copies damaged the printer started on the defaults and all 128 sectors read back unchanged; `k1os-slot status` said `u-boot:  stock (no environment)`. With both copies blank the defaults were saved to both.
+
 The stock bootloader's bytes (sectors 34 to 433, read from the printer right before the write and equal to the backup of 5 November) are kept as `stock-bootloader-sectors-34-433.bin`; "Writing it to the eMMC" below has the way back.
 
 What it is for: the stock SPL has no boot counter, so a kernel that hangs before the first service is started again on every power-up, and only the USB mask-ROM boot gets the printer back ([Limitations](../README.md#limitations), number 2). This bootloader counts the boots of a new slot and returns to the other one by itself.
@@ -59,6 +65,7 @@ The first MiB of the eMMC (from the backup `~/Documents/K1-zaloha-2026-11-05`):
 | 0x4400–0xA3FF | 34–81 | SPL: the `MSPL` header and block count, parameters at +0x100, code from +0x800 (runs in TCSM at 0xb2401000), padded to 24 KiB |
 | 0xA400– | 82– | U-Boot (`CONFIG_SYS_TEXT_BASE` 0x80100000); stock 170 049 bytes, ours 133 496 |
 | 0x6A400–0x723FF | 850–913 | U-Boot's environment, 32 KiB; all zeros on a stock printer |
+| 0x72400–0x7A3FF | 914–977 | the open bootloader's backup of its environment, 32 KiB; zeros on a stock printer |
 
 **Stock:** boot ROM → SPL. The SPL itself reads the marker in `ota` (p1), loads the RTOS of that slot (p3 or p4, 500 KiB at 0x86000000), copies the `sn_mac` partition into the RTOS's heap, starts the RTOS on the second XBurst2 core, waits until the RTOS overwrites the first word of its image (done), reads `lcm_id` from it, resets the second core, loads the slot's `xImage` (a legacy U-Boot image, load = entry = 0x80F00000) and jumps into it with argv `{0, cmdline}`. The full U-Boot in sector 82 **never runs** in a normal start (`bootcmd` is empty); it is there for Ingenic's cloner. No counter, no way back.
 

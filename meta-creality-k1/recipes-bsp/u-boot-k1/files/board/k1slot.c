@@ -41,6 +41,10 @@
 #include <command.h>
 #include <mmc.h>
 #include <image.h>
+#include <environment.h>
+#include <malloc.h>
+#include <search.h>
+#include <u-boot/crc.h>
 #include <asm/io.h>
 #include <asm/arch/wdt.h>
 
@@ -83,6 +87,117 @@ static void k1_wdt_start(unsigned long seconds)
 	writel(TCSR_PRESCALE_1024 | TCSR_RTC_EN | TCSR_CLRZ, WDT_BASE + WDT_TCSR);
 	writel(TCER_TCEN, WDT_BASE + WDT_TCER);
 	printf("k1slot: watchdog started, %lu s for the kernel to come up\n", seconds);
+}
+
+/*
+ * The environment and its backup.
+ *
+ * U-Boot keeps one copy of the environment (CONFIG_ENV_OFFSET, 64 sectors) and
+ * takes the built-in defaults, without a word, whenever that copy cannot be
+ * read or fails its CRC. The boot counter lives there, and a write that a
+ * power cut broke off, or one read error at the start, must not end a trial.
+ * So k1slot keeps a second copy right behind the first, in the same format
+ * (fw_setenv in Linux and an older k1slot go on reading the first one):
+ *
+ *  - at "k1slot select", when U-Boot runs on its defaults (no k1_env_saved):
+ *    the first copy is read again and used if it is valid after all; else a
+ *    valid backup is imported and written back over the first copy; else the
+ *    defaults are saved, but only where the first copy is blank, as the stock
+ *    bootloader leaves it. A first copy that holds anything else is left
+ *    alone and nothing is saved in this start.
+ *  - whenever the first copy is valid and differs from the backup, the backup
+ *    is brought up to it. Linux writes only the first copy, so the backup is
+ *    at most one change behind.
+ */
+#define K1_ENV_SECTOR		(CONFIG_ENV_OFFSET / 512)
+#define K1_ENV_SECTORS		(CONFIG_ENV_SIZE / 512)
+#define K1_ENV_BACKUP_SECTOR	(K1_ENV_SECTOR + K1_ENV_SECTORS)
+
+/* Set when the environment on the eMMC is unreadable but not blank. */
+static int k1_env_frozen;
+
+static int k1_env_valid(const unsigned char *buf)
+{
+	uint32_t crc;
+
+	memcpy(&crc, buf, sizeof(crc));
+	return crc == crc32(0, buf + sizeof(crc), CONFIG_ENV_SIZE - sizeof(crc));
+}
+
+static int k1_env_blank(const unsigned char *buf)
+{
+	unsigned int i;
+
+	for (i = 0; i < CONFIG_ENV_SIZE; i++)
+		if (buf[i])
+			return 0;
+	return 1;
+}
+
+static int k1_env_read(struct mmc *mmc, ulong sector, unsigned char *buf)
+{
+	return mmc->block_dev.block_read(0, sector, K1_ENV_SECTORS, buf)
+		== K1_ENV_SECTORS;
+}
+
+static int k1_saveenv(void)
+{
+	if (k1_env_frozen) {
+		printf("k1slot: the environment on the eMMC is not touched in this start\n");
+		return 1;
+	}
+	return saveenv();
+}
+
+/* Bring the backup up to a valid first copy. */
+static void k1_env_backup(struct mmc *mmc, unsigned char *first, unsigned char *backup)
+{
+	if (k1_env_frozen || !k1_env_read(mmc, K1_ENV_SECTOR, first) || !k1_env_valid(first))
+		return;
+	if (k1_env_read(mmc, K1_ENV_BACKUP_SECTOR, backup) &&
+	    !memcmp(first, backup, CONFIG_ENV_SIZE))
+		return;
+	if (mmc->block_dev.block_write(0, K1_ENV_BACKUP_SECTOR, K1_ENV_SECTORS, first)
+	    != K1_ENV_SECTORS)
+		printf("k1slot: writing the environment's backup failed\n");
+}
+
+/*
+ * U-Boot runs on its defaults. Returns 1 when something is to be saved: the
+ * backup's contents, now imported, or the defaults of a first run.
+ */
+static int k1_env_recover(struct mmc *mmc, unsigned char *first, unsigned char *backup)
+{
+	const size_t len = CONFIG_ENV_SIZE - sizeof(uint32_t);
+	int first_read = k1_env_read(mmc, K1_ENV_SECTOR, first);
+
+	if (first_read && k1_env_valid(first) &&
+	    himport_r(&env_htab, (char *)first + sizeof(uint32_t), len, '\0', 0, 0, NULL)) {
+		/* It reads well now: the start's own read failed, or it is an
+		 * environment that was never marked as saved. */
+		if (getenv("k1_env_saved")) {
+			printf("k1slot: environment read at the second try\n");
+			return 0;
+		}
+		setenv("k1_env_saved", "1");
+		return 1;
+	}
+	if (k1_env_read(mmc, K1_ENV_BACKUP_SECTOR, backup) && k1_env_valid(backup) &&
+	    himport_r(&env_htab, (char *)backup + sizeof(uint32_t), len, '\0', 0, 0, NULL)) {
+		printf("k1slot: environment restored from its backup\n");
+		setenv("k1_env_saved", "1");
+		return 1;
+	}
+	if (first_read && k1_env_blank(first)) {
+		/* First run on a printer with no saved environment: store the
+		 * built-in defaults so that fw_setenv in Linux finds a valid one. */
+		setenv("k1_env_saved", "1");
+		return 1;
+	}
+	printf("k1slot: the environment cannot be read and is not blank: "
+	       "defaults for this start, nothing saved\n");
+	k1_env_frozen = 1;
+	return 0;
 }
 
 static struct mmc *k1_mmc(void)
@@ -186,21 +301,23 @@ static int k1_select(struct mmc *mmc)
 {
 	int marker = k1_read_marker(mmc);
 	int slot = marker > 0 ? marker : 1;
-	unsigned long trial = getenv_ulong("k1_trial", 10, 0);
-	unsigned long count = getenv_ulong("k1_bootcount", 10, 0);
-	unsigned long limit = getenv_ulong("k1_bootlimit", 10, 3);
+	unsigned long trial, count, limit;
+	unsigned char *first = memalign(ARCH_DMA_MINALIGN, CONFIG_ENV_SIZE);
+	unsigned char *backup = memalign(ARCH_DMA_MINALIGN, CONFIG_ENV_SIZE);
 	int save = 0;
 
 	if (marker <= 0)
 		printf("k1slot: ota marker %s, using slot 1\n",
 		       marker < 0 ? "unreadable" : "unknown");
 
-	/* First run on a printer with no saved environment: store the
-	 * built-in defaults so that fw_setenv in Linux finds a valid one. */
-	if (!getenv("k1_env_saved")) {
-		setenv("k1_env_saved", "1");
-		save = 1;
-	}
+	/* Before the counter is looked at: without k1_env_saved U-Boot runs on
+	 * its defaults, and the real trial state may be in the backup. */
+	if (first && backup && !getenv("k1_env_saved"))
+		save = k1_env_recover(mmc, first, backup);
+
+	trial = getenv_ulong("k1_trial", 10, 0);
+	count = getenv_ulong("k1_bootcount", 10, 0);
+	limit = getenv_ulong("k1_bootlimit", 10, 3);
 
 	if (trial) {
 		count++;
@@ -223,8 +340,12 @@ static int k1_select(struct mmc *mmc)
 		save = 1;
 	}
 
-	if (save && saveenv())
+	if (save && k1_saveenv())
 		printf("k1slot: saving the environment failed\n");
+	if (first && backup)
+		k1_env_backup(mmc, first, backup);
+	free(first);
+	free(backup);
 
 	k1_export(slot);
 	k1_export_mem();
@@ -356,7 +477,7 @@ static int do_k1slot(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 		/* A slot switched to from here is on trial until it confirms. */
 		setenv("k1_trial", "1");
 		setenv("k1_bootcount", "0");
-		return saveenv() ? 1 : 0;
+		return k1_saveenv() ? 1 : 0;
 	}
 
 	if (!strcmp(argv[1], "wdt")) {
@@ -370,7 +491,7 @@ static int do_k1slot(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 	if (!strcmp(argv[1], "confirm")) {
 		setenv("k1_trial", "0");
 		setenv("k1_bootcount", "0");
-		return saveenv() ? 1 : 0;
+		return k1_saveenv() ? 1 : 0;
 	}
 
 	return CMD_RET_USAGE;
