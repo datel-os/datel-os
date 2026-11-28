@@ -30,3 +30,13 @@ What ran on the reference printer for the versions before it, on 17 November 202
 * An 89-minute print under zklippy, started by hand on 0.7.0 with the zklippy binary of 0.8.0. It completed with the steps never less than 3.0 s ahead and no page of the program read back from the disk.
 * Version 0.8.0, as built from its sources before its release: it booted from the second slot and was kept, with zklippy ready in 10 s, its memory locked, no Moonraker warning and no failed unit, and an 18-minute print completed on it.
 * The camera daemon with 0.8.1's drawing of the panels through that 18-minute print with two WebRTC viewers, and Mainsail's player with its new methods in a desktop browser against the printer's camera.
+
+## 1.0.1
+
+Version 1.0.1 is 1.0.0 with the start of the system on the screen:
+* **The kernel's messages on the panel** while the system starts, under two Datel OS birds (one per CPU, where other machines show penguins), between the boot logo and GuppyScreen (k1-linux pull request 35). The serial console stays the system console.
+* **No cursor or login prompt under GuppyScreen.** The console's blinking cursor showed through the UI; tty1 is now in graphics mode while GuppyScreen runs, and there is no login on it.
+* `tools/rtos-splash.py`, which puts the Datel OS logo into the RTOS's boot picture by hand, keeps each picture's format.
+* The README says what Datel OS is, what it does and how to install it; the rest moved into `docs/`. The website is at <https://datel-os.github.io/datel-os/>.
+
+What ran before this release, on 28 November 2026: the image of these sources, the version number and the documentation apart, in both slots of the reference printer: a trial boot with the bootloader's watchdog at 30 s, the 23 release checks passed, and kept. On the screen: the boot logo, the kernel's messages under the birds, then GuppyScreen without a cursor. **No print has run with the screen on.**
