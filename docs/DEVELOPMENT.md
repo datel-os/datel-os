@@ -15,7 +15,7 @@ The log is `build-last.log` in the volume. Images land in `build/tmp/deploy/imag
 zklippy comes from the private repository `datel-os/k1-zklippy`, which bitbake fetches over SSH. GitHub's host keys are pinned in `recipes-printer/zklippy/files/github_known_hosts`.
 
 * On the Mac, `build.sh` forwards your SSH agent into the build container (Docker Desktop's). The agent needs a key that may read that repository: `ssh -T git@github.com` greets you by name.
-* Elsewhere, `build.sh` hands a key file into the container, where an agent of the build user holds it. The file is `ZKLIPPY_DEPLOY_KEY`, by default `~/.ssh/k1-zklippy-deploy`.
+* Elsewhere, `build.sh` hands each repository's key file into the container as `/run/k1-deploy/<repository>`, and the recipe's `GIT_SSH_COMMAND` uses that key alone. The files are `ZKLIPPY_DEPLOY_KEY` (default `~/.ssh/k1-zklippy-deploy`) and `DATEL_UI_DEPLOY_KEY` (default `~/.ssh/k1-datel-ui-deploy`).
 * The release runner on the NAS has that file: a read-only deploy key of the repository, created on 17 Nov 2026 (see [RELEASE.md](RELEASE.md)).
 
 zklippy is GPL-3.0 and its repository stays private, so every release carries zklippy's source.
