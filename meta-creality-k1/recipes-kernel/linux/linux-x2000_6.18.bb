@@ -11,14 +11,15 @@ inherit kernel
 
 # main of datel-os/k1-linux. Everything reaches that branch through pull requests,
 # and each of them says what it was checked with on the printer; the commit
-# here is the one of pull request 34, the display controller, the K1's panel,
-# its backlight and the touch controller (hardware/display.md). Below it are
-# pull request 33, with which a watchdog that the boot loader started
+# here is the one of pull request 35, the kernel's messages and the Datel OS
+# logo on the panel's console. Below it are pull request 34, the display
+# controller, the K1's panel, its backlight and the touch controller
+# (hardware/display.md), pull request 33, with which a watchdog that the boot loader started
 # survives the kernel's start (docs/BOOTLOADER.md), pull request 31 (an oops is a panic, no uevent helper), pull request 30,
 # which sets the CPU to 912 MHz, the X2000 on upstream's Ingenic platform
 # (pull requests 26 to 28) and the README of pull request 29.
 SRC_URI = "git://github.com/datel-os/k1-linux.git;protocol=https;branch=main"
-SRCREV = "104d6226d74713075bd9afa351af851fa2f5e8aa"
+SRCREV = "c17f0a385a3f7b7586421f7bf488a0bfc1a30244"
 S = "${WORKDIR}/git"
 
 LINUX_VERSION = "6.18.63"
