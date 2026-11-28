@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+# guppyscreen-vt graphics|text
+#
+# GuppyScreen draws into /dev/fb0, the same framebuffer the kernel's console
+# draws tty1 into, and it does not tell the console so. Left in text mode the
+# console keeps drawing its blinking cursor and every kernel message over the
+# UI. KD_GRAPHICS stops the console drawing on that VT until it is set back to
+# KD_TEXT, which guppyscreen.service does when the UI stops.
+import fcntl, os, sys
+
+KDSETMODE = 0x4B3A
+MODES = {"graphics": 1, "text": 0}
+
+if len(sys.argv) != 2 or sys.argv[1] not in MODES:
+    sys.exit("usage: guppyscreen-vt graphics|text")
+try:
+    fd = os.open("/dev/tty1", os.O_RDWR | os.O_NOCTTY)
+except FileNotFoundError:
+    sys.exit(0)  # no VT: nothing draws over the UI
+try:
+    fcntl.ioctl(fd, KDSETMODE, MODES[sys.argv[1]])
+finally:
+    os.close(fd)

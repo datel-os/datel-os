@@ -8,6 +8,7 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=1ebbd3e34237af26da5dc08a4e440464"
 SRC_URI = "gitsm://github.com/ballaswag/guppyscreen.git;protocol=https;branch=main \
            file://guppyscreen.service \
            file://guppyconfig.json \
+           file://guppyscreen-vt \
           "
 SRCREV = "07409cb031bbbfc57cd7817ba295e5385e3d5565"
 PV = "0.0.26+git${SRCPV}"
@@ -51,6 +52,7 @@ do_compile() {
 do_install() {
     install -d ${D}${libexecdir}/guppyscreen ${D}${datadir}/guppyscreen ${D}${sysconfdir}/k1os
     install -m 0755 ${S}/build/bin/guppyscreen ${D}${libexecdir}/guppyscreen/guppyscreen
+    install -m 0755 ${WORKDIR}/guppyscreen-vt ${D}${libexecdir}/guppyscreen/guppyscreen-vt
     # GuppyScreen reads and rewrites guppyconfig.json next to its binary;
     # the root is read-only, so that file lives on /usr/data.
     ln -sf /usr/data/k1os/guppyscreen/guppyconfig.json ${D}${libexecdir}/guppyscreen/guppyconfig.json
@@ -65,7 +67,12 @@ do_install() {
 
     install -d ${D}${systemd_system_unitdir}
     install -m 0644 ${WORKDIR}/guppyscreen.service ${D}${systemd_system_unitdir}/
+
+    # tty1 is the screen, and the screen is GuppyScreen's: no login prompt
+    # under the UI. The serial console (ttyS2) and SSH are not touched.
+    install -d ${D}${sysconfdir}/systemd/system
+    ln -sf /dev/null ${D}${sysconfdir}/systemd/system/getty@tty1.service
 }
 
-FILES:${PN} += "${libexecdir}/guppyscreen ${datadir}/guppyscreen ${systemd_system_unitdir}"
-RDEPENDS:${PN} += "k1os-base"
+FILES:${PN} += "${libexecdir}/guppyscreen ${datadir}/guppyscreen ${systemd_system_unitdir} ${sysconfdir}/systemd/system/getty@tty1.service"
+RDEPENDS:${PN} += "k1os-base python3-core"

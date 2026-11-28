@@ -8,7 +8,9 @@ ConditionPathExists=/dev/fb0
 
 [Service]
 Type=simple
+ExecStartPre=/usr/libexec/guppyscreen/guppyscreen-vt graphics
 ExecStart=/usr/libexec/guppyscreen/guppyscreen
+ExecStopPost=/usr/libexec/guppyscreen/guppyscreen-vt text
 Restart=always
 RestartSec=5
 
