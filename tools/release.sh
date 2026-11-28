@@ -57,8 +57,13 @@ OTA_RELEASE_NAME="datel-os-$TAG.ota.img"
 ZKLIPPY_SRC_NAME="datel-os-$TAG-zklippy-src.tar.gz"
 ZKLIPPY_RECIPE="$HERE/meta-creality-k1/recipes-printer/zklippy/zklippy_git.bb"
 ZKLIPPY_MIRROR=/work/k1-yocto/build/downloads/git2/github.com.datel-os.k1-zklippy.git
+# datel-ui, the touch screen (GPLv3), the same way
+UI_SRC_NAME="datel-os-$TAG-datel-ui-src.tar.gz"
+UI_RECIPE="$HERE/meta-creality-k1/recipes-printer/datel-ui/datel-ui_git.bb"
+UI_MIRROR=/work/k1-yocto/build/downloads/git2/github.com.datel-os.k1-datel-ui.git
 KAS_IMAGE=ghcr.io/siemens/kas/kas:4.7
 zklippy_rev() { sed -n 's/^SRCREV = "\([0-9a-f]\{40\}\)"/\1/p' "$ZKLIPPY_RECIPE"; }
+ui_rev() { sed -n 's/^SRCREV_ui = "\([0-9a-f]\{40\}\)"/\1/p' "$UI_RECIPE"; }
 
 version() {
     local dv
@@ -99,9 +104,18 @@ collect() {
                 { echo "zklippy $REV is not in $MIRROR: build first" >&2; exit 1; }
             git -c safe.directory="*" --git-dir="$MIRROR" archive --format=tar.gz \
                 --prefix="zklippy-${REV:0:12}/" "$REV" > "/out/$Z"'
+    rev=$(ui_rev)
+    [ -n "$rev" ] || die "no 40-digit SRCREV_ui in $UI_RECIPE"
+    docker run --rm -u "$(id -u):$(id -g)" -v "$VOLUME:/work:ro" -v "$RELEASE_DIR:/out" \
+        -e MIRROR="$UI_MIRROR" -e REV="$rev" -e Z="$UI_SRC_NAME" \
+        --entrypoint bash "$KAS_IMAGE" -ec '
+            git -c safe.directory="*" --git-dir="$MIRROR" cat-file -e "$REV^{commit}" ||
+                { echo "datel-ui $REV is not in $MIRROR: build first" >&2; exit 1; }
+            git -c safe.directory="*" --git-dir="$MIRROR" archive --format=tar.gz \
+                --prefix="datel-ui-${REV:0:12}/" "$REV" > "/out/$Z"'
     echo "== collected into $RELEASE_DIR"
     ls -l "$RELEASE_DIR/$KERNEL_NAME" "$RELEASE_DIR/$ROOTFS_NAME" "$RELEASE_DIR/$OTA_RELEASE_NAME" \
-        "$RELEASE_DIR/$ZKLIPPY_SRC_NAME"
+        "$RELEASE_DIR/$ZKLIPPY_SRC_NAME" "$RELEASE_DIR/$UI_SRC_NAME"
 }
 
 sums() {
@@ -147,6 +161,19 @@ check_zklippy_src() {  # the source of the commit the recipe names, license incl
     echo "  $ZKLIPPY_SRC_NAME: $(echo "$list" | grep -vc '/$') files of zklippy ${rev:0:12}"
 }
 
+check_ui_src() {  # datel-ui's source of the commit the recipe names, license included
+    local rev prefix list
+    rev=$(ui_rev)
+    [ -n "$rev" ] || die "no 40-digit SRCREV_ui in $UI_RECIPE"
+    [ -f "$UI_SRC_NAME" ] || die "$UI_SRC_NAME missing (datel-ui is GPLv3: the release carries its source)"
+    prefix="datel-ui-${rev:0:12}/"
+    list=$(tar -tzf "$UI_SRC_NAME") || die "$UI_SRC_NAME is not a gzip tar"
+    for f in COPYING build.zig src/main.zig; do
+        echo "$list" | grep -qx "$prefix$f" || die "$UI_SRC_NAME has no $prefix$f (SRCREV_ui $rev)"
+    done
+    echo "  $UI_SRC_NAME: $(echo "$list" | grep -vc '/$') files of datel-ui ${rev:0:12}"
+}
+
 check() {
     version >/dev/null
     [ -d "$RELEASE_DIR" ] || die "no $RELEASE_DIR"
@@ -155,6 +182,7 @@ check() {
     # Only the files a release ships, and nothing that smells like a bootloader.
     for f in *; do
         [ "$f" = "$ZKLIPPY_SRC_NAME" ] && continue
+        [ "$f" = "$UI_SRC_NAME" ] && continue
         lc=$(echo "$f" | tr '[:upper:]' '[:lower:]')
         case "$lc" in *u-boot*|*uboot*|*spl*|*xboot*|*rtos*|*zero.bin*|*.dtb|*.bin|*.tgz|*.tar*)
             die "$f: bootloader, RTOS or stray build output, never part of a release" ;; esac
@@ -172,6 +200,7 @@ check() {
     echo "  $ROOTFS_NAME: $n B"
     check_ota "$OTA_RELEASE_NAME"
     check_zklippy_src
+    check_ui_src
     echo "check OK: $TAG (DISTRO_VERSION $VER, OTA $OTA_VER)"
 }
 
@@ -187,6 +216,7 @@ notes() {
     echo "| \`$ROOTFS_NAME\` | the system with zklippy (Kalico's Klipper host ported to Zig) and its own MCU firmware (reflashes all three MCUs on a cold start), squashfs for mmcblk0p7/p8 |"
     echo "| \`$OTA_RELEASE_NAME\` | the same as a package for the Creality updater; rename to \`$OTA_NAME\` before use |"
     echo "| \`$ZKLIPPY_SRC_NAME\` | the source of zklippy $(zklippy_rev | cut -c1-12) as the system runs it (GPL-3.0) |"
+    echo "| \`$UI_SRC_NAME\` | the source of datel-ui $(ui_rev | cut -c1-12), the touch screen, as the system runs it (GPL-3.0; LVGL 9.3 is fetched from its release tarball) |"
     echo "| \`SHA256SUMS\` | checksums of all files |"
     echo
     echo "Installation is described in [docs/INSTALL.md]($REPO_URL/blob/$TAG/docs/INSTALL.md). The package holds only the kernel and the system and is written into the inactive slot; the bootloader, the RTOS and partition \`mmcblk0p9\` are not touched. Datel OS boots in trial mode: until you run \`k1os-slot keep\`, a power cycle brings the previous system back."

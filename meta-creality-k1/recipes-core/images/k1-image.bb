@@ -25,9 +25,9 @@ IMAGE_INSTALL = " \
 
 # Printing stack: zklippy, Kalico's host (pellcorp's tree with the K1 load
 # cell probe) ported to one Zig binary, with our own firmware for the three
-# MCUs (through kalico-common), Moonraker, Mainsail on nginx and Guppy Screen
+# MCUs (through kalico-common), Moonraker, Mainsail on nginx and datel-ui
 # on the touch display. Kalico's Python host is not in the image.
-IMAGE_INSTALL += "zklippy moonraker mainsail guppyscreen nginx"
+IMAGE_INSTALL += "zklippy moonraker mainsail datel-ui nginx"
 # Camera: MJPEG and snapshots, H.264 over WebRTC, the Twitch stream; one daemon.
 IMAGE_INSTALL += "k1os-camera"
 # Flight recorder: what the system did in the minutes before Klipper stopped.

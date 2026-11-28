@@ -11,7 +11,7 @@ Our code, recipes, scripts, documentation and artwork are under the MIT license 
 | Mbed TLS 3.6.2 (the DTLS handshake of WebRTC, inside `k1os-camera`) | Apache-2.0 | [Mbed-TLS/mbedtls](https://github.com/Mbed-TLS/mbedtls) |
 | Zig 0.17.1 (build tool only) | MIT | [ziglang.org](https://ziglang.org/) |
 | Spleen bitmap font | BSD-2-Clause | [fcambus/spleen](https://github.com/fcambus/spleen) |
-| GuppyScreen | GPL-3.0, MIT, BSD-3 | upstream |
+| datel-ui, the touch screen (LVGL 9.3, Montserrat, Material Symbols inside) | GPL-3.0 (LVGL MIT, Montserrat OFL-1.1, Material Symbols Apache-2.0) | `datel-os/k1-datel-ui` (a private repository) |
 | Wi-Fi firmware `brcmfmac43430-sdio.bin` | linux-firmware license (binary) | linux-firmware |
 | AP6212A NVRAM | vendor calibration data, no stated license | Ingenic SDK / stock firmware |
 | Yocto poky, meta-openembedded | MIT and per-package licenses | upstream |

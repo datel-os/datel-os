@@ -1,0 +1,21 @@
+[Unit]
+Description=Datel OS touch screen
+Requires=k1os-datadir.service
+After=k1os-datadir.service moonraker.service
+# The kernel gives /dev/fb0 only for a panel it knows (lcm_id=3); without one
+# the screen cannot start, so don't restart-loop.
+ConditionPathExists=/dev/fb0
+
+[Service]
+Type=simple
+# tty1's console must not draw over the screen (datel-ui-vt)
+ExecStartPre=/usr/libexec/datel-ui/datel-ui-vt graphics
+ExecStart=/usr/bin/datel-ui --fbdev
+ExecStopPost=/usr/libexec/datel-ui/datel-ui-vt text
+Restart=always
+RestartSec=5
+# the screen must never take CPU from zklippy (SCHED_FIFO) or Moonraker
+Nice=5
+
+[Install]
+WantedBy=multi-user.target
