@@ -45,6 +45,11 @@ while True:
     size = e - i
     k = d.find(b"\xff\xc0", i, e)
     jh, jw = struct.unpack(">HH", d[k + 5:k + 9])
+    # The RTOS's decoder is closed: keep the original's chroma subsampling
+    # (its luma sampling factor 0x11 is 4:4:4, 0x21 is 4:2:2; none of the
+    # images is 4:2:0). Its Huffman tables are optimised, as the originals'
+    # are: a 480x800 picture does not fit into 6 KiB with the standard ones.
+    sub = {0x11: 0, 0x21: 1, 0x22: 2}[d[k + 11]]
     # which table entry points here
     ref = d.find(struct.pack("<I", 0x86000000 + i))
     name_off = struct.unpack("<I", d[ref + 4:ref + 8])[0] - 0x86000000 if ref > 0 else -1
@@ -60,8 +65,8 @@ while True:
             im = splash(480, 800, 180 if rot == 180 else 0)
         else:
             im = splash(jw, jh, 0)
-        for q in range(92, 30, -4):
-            buf = io.BytesIO(); im.save(buf, "JPEG", quality=q, optimize=True, subsampling=2)
+        for q in range(92, 10, -4):
+            buf = io.BytesIO(); im.save(buf, "JPEG", quality=q, optimize=True, subsampling=sub)
             if buf.tell() <= size: break
         new = buf.getvalue()
         assert len(new) <= size, name
