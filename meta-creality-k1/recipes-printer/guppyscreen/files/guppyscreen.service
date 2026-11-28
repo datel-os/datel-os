@@ -2,7 +2,8 @@
 Description=Guppy Screen touch UI
 Requires=k1os-datadir.service
 After=k1os-datadir.service moonraker.service
-# No panel driver yet: without a framebuffer the UI cannot start, so don't restart-loop.
+# The kernel gives /dev/fb0 only for a panel it knows (lcm_id=3); without one the UI
+# cannot start, so don't restart-loop.
 ConditionPathExists=/dev/fb0
 
 [Service]

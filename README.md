@@ -2,9 +2,9 @@
 
 # Datel OS
 
-Open firmware for the Creality K1, built from source with Yocto: Linux 6.18, zklippy (Kalico's host as one Zig binary) with open firmware for all three MCUs, Moonraker, Mainsail, camera streaming, hardware-encoded timelapse and Twitch live streaming. The stock bootloader stays in place and the second eMMC slot always holds a way back.
+Open firmware for the Creality K1, built from source with Yocto: Linux 6.18, zklippy (Kalico's host as one Zig binary) with open firmware for all three MCUs, the touch screen with GuppyScreen, Moonraker, Mainsail, camera streaming, hardware-encoded timelapse and Twitch live streaming. The stock bootloader stays in place and the second eMMC slot always holds a way back.
 
-**Pre-release for developers.** It runs on the author's K1 in both A/B slots. The display does not work yet, recovery from a kernel that fails to boot needs a USB cable, and everything is verified on one printer. Since version 0.8.0 the Klipper host is **zklippy**: Kalico's host ported module by module to one Zig binary, in place of Kalico's Python host, which left the image. 0.8.0 also keeps the journal to 16 MiB of `/run`, has no unused Linux host MCU any more, and its health line reports the RAM tmpfs holds. The kernel is 0.7.0's.
+**Pre-release for developers.** It runs on the author's K1 in both A/B slots. Recovery from a kernel that fails to boot needs a USB cable with the stock bootloader, and everything is verified on one printer. Since version 0.8.0 the Klipper host is **zklippy**: Kalico's host ported module by module to one Zig binary, in place of Kalico's Python host, which left the image. 0.8.0 also keeps the journal to 16 MiB of `/run`, has no unused Linux host MCU any more, and its health line reports the RAM tmpfs holds. The kernel is 0.7.0's.
 
 Version 0.8.1 gave the camera's graph and statistics panels half their CPU cost and made Mainsail's WebRTC camera give its viewer place back when its view is gone ([Viewer limits](docs/CAMERA.md#viewer-limits)). Version 0.8.2 brought the fixes of a review of the whole project: every new system is a trial again (`boot-keep` names the slot that was kept, and a slot that is being written is never made the next boot, see [Trial boot and keeping a slot](docs/INSTALL.md#trial-boot-and-keeping-a-slot)), and the Twitch title template is rendered in a sandbox.
 
@@ -13,6 +13,8 @@ Version 0.9.0 is 0.8.2 with a new zklippy. The host does what it did, and sends 
 * **Mainsail costs less.** The status that is sent to it four times a second was rebuilt, copied and compared whole every time. What did not change (the configuration, the list of commands, the macros, the bed mesh) is no longer asked: a quarter of the instructions and a ninth of the allocations per tick on the build host. A macro that reads `printer.configfile` no longer copies all of it.
 * **Errors keep their text.** Seven places where a cleanup or the MCU layer lost or replaced the message of an error are fixed (homing, probing, the load cell probe, `PID_CALIBRATE`, macros, a failed command, a protocol error at connect).
 * Inside, events are named by typed keys and the well-known objects by tags, so a wrong type no longer compiles; and its tests fail on a missing fixture instead of passing without comparing anything.
+
+Version 1.0.0 is 0.10.0 with **the screen**. The kernel drives the K1's display controller, its panel and the touch controller (k1-linux pull request 34), and GuppyScreen, which was in the image all along waiting for a framebuffer, now starts on it: the printer can be used from its own screen again, as with the stock firmware. The backlight is on or off (no dimming yet), and only the panel the reference printer has (`lcm_id=3`) is known; a K1 with another panel shows the boot logo and then stays dark. On 28 November 2026 the kernel of this release was booted on the reference printer with the system of 0.10.0's sources: the console and then GuppyScreen on the panel, upright, and touches landing on its buttons. **No print has run with the screen on.**
 
 Version 0.10.0 is 0.9.1 with what was built and tried on the reference printer on 23 November 2026:
 * **A release is started on the printer before it is published.** The release workflow writes the built files into the slot that is not running, starts them as a trial, runs its checks and returns ([docs/RELEASE.md](docs/RELEASE.md#the-test-on-the-printer)). A published release has passed that.
@@ -44,14 +46,14 @@ What ran on the reference printer for the versions before it, on 17 November 202
 | Twitch | Live stream with a status bar, temperature graph and printer statistics in the picture, controlled from Mainsail, automatic stream title |
 | Updates | Write the inactive slot over SSH, trial boot, GitHub Releases from tags |
 | Staying alive | Hardware watchdog, compressed swap, an OOM kill instead of a freeze with the print killed last, the journal kept across a reboot and sent to a syslog server, a health line every minute, a flight recorder that keeps the last 15 minutes before Klipper stops |
-| Display and touch | **Missing.** The screen shows the RTOS boot logo only |
+| Display and touch | GuppyScreen on the 480x800 panel, with touch: the kernel's driver for the X2000's display controller, the panel of `lcm_id=3` (ST7701S) and the GT911 touch controller ([hardware/display.md](hardware/display.md)). The backlight is on or off, without dimming |
 | Own bootloader | `./build.sh u-boot-k1` builds an SPL and U-Boot with a boot counter from the SDK tree the stock one was built from. It runs on the reference printer since 23 November 2026, written to the eMMC by hand: restarts and a power-on start Datel OS through it, and a slot whose kernel panicked three times was left for the other one by itself. Not shown: stock started by it. Nothing installs it and no release carries it, see [docs/BOOTLOADER.md](docs/BOOTLOADER.md) |
 
 ## Limitations
 
 Ordered by how much it hurts.
 
-1. **No display.** Datel OS has no panel driver. Control the printer through Mainsail, OrcaSlicer or SSH.
+1. **One panel only.** The stock firmware knows six panels and picks one by the `lcm_id` its bootloader reports; Datel OS knows the one of `lcm_id=3`. On another one the screen stays dark after the boot logo; Mainsail, OrcaSlicer and SSH work as before. The backlight cannot be dimmed.
 2. **No automatic fallback from a kernel that does not boot, with the stock bootloader.** The stock SPL has no boot counter. The trial boot protects from the first systemd service on; a kernel that hangs before that needs the USB mask-ROM boot ([tools/usbboot/README.md](tools/usbboot/README.md)). That way back was needed once on the S12 board, on 14 November 2026 with the first Linux 6.18 kernel, and it worked. The open bootloader has the counter ([docs/BOOTLOADER.md](docs/BOOTLOADER.md)), but it is installed by hand and tried on one printer only; with it, a kernel that panics is counted by itself, and one that hangs is too when the watchdog was asked for with the new slot (`WATCHDOG=30 tools/flash-slot2.sh --switch`, for kernels from k1-linux pull request 33 on).
 3. **Installation needs root over SSH on stock.** Creality publishes the stock root password in its rooting guide. Datel OS keeps the same root password, so it opens both slots.
 4. **MCU firmware changes only on a cold start.** When moving between stock and Datel OS, power the printer off and on.
