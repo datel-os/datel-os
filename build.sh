@@ -17,18 +17,24 @@ JOBS="${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu)}"
 
 docker volume create k1yocto-work >/dev/null
 
-# zklippy's repository is private: bitbake fetches it over SSH. On macOS Docker
-# Desktop forwards the agent of whoever runs the build, at a fixed path.
-# Elsewhere (the release runner on zlsnas) a read-only deploy key is handed in
-# as a file and an agent in the container holds it: ZKLIPPY_DEPLOY_KEY, by
-# default ~/.ssh/k1-zklippy-deploy.
-DEPLOY_KEY="${ZKLIPPY_DEPLOY_KEY:-$HOME/.ssh/k1-zklippy-deploy}"
+# zklippy's and datel-ui's repositories are private: bitbake fetches them over
+# SSH. On macOS Docker Desktop forwards the agent of whoever runs the build, at
+# a fixed path. Elsewhere (the release runner on zlsnas) each repository has a
+# read-only deploy key, handed in as a file and used for that repository alone
+# (GitHub takes the first key that logs in, and a deploy key opens one
+# repository): ZKLIPPY_DEPLOY_KEY (default ~/.ssh/k1-zklippy-deploy) and
+# DATEL_UI_DEPLOY_KEY (default ~/.ssh/k1-datel-ui-deploy). In the container
+# they are /run/k1-deploy/<repository>, which the recipes' GIT_SSH_COMMAND
+# names when it is there.
 AGENT=()
 if [ "$(uname -s)" = Darwin ] && [ -n "${SSH_AUTH_SOCK:-}" ]; then
   AGENT=(-v /run/host-services/ssh-auth.sock:/run/host-services/ssh-auth.sock
          -e SSH_AUTH_SOCK=/run/host-services/ssh-auth.sock)
-elif [ -r "$DEPLOY_KEY" ]; then
-  AGENT=(-v "$DEPLOY_KEY":/run/k1-zklippy-deploy:ro -e DEPLOY_KEY=/run/k1-zklippy-deploy)
+else
+  for pair in "k1-zklippy:${ZKLIPPY_DEPLOY_KEY:-$HOME/.ssh/k1-zklippy-deploy}" \
+              "k1-datel-ui:${DATEL_UI_DEPLOY_KEY:-$HOME/.ssh/k1-datel-ui-deploy}"; do
+    [ -r "${pair#*:}" ] && AGENT+=(-v "${pair#*:}:/run/deploy-src/${pair%%:*}:ro")
+  done
 fi
 
 docker run --rm -u root --cpu-shares 512 -v k1yocto-work:/work -v "$HERE":/src:ro \
@@ -43,14 +49,12 @@ docker run --rm -u root --cpu-shares 512 -v k1yocto-work:/work -v "$HERE":/src:r
     chown -R builder:builder /work/k1-yocto
     # The forwarded agent belongs to root in the container; builder joins its group.
     if [ -S "${SSH_AUTH_SOCK:-}" ]; then usermod -a -G "$(stat -c %G "$SSH_AUTH_SOCK")" builder; fi
-    # A deploy key handed in as a file: a copy builder owns, in an agent of its own.
-    AGENT_START=""
-    if [ -n "${DEPLOY_KEY:-}" ]; then
-      keydir=$(mktemp -d); chown builder "$keydir"
-      install -o builder -m 600 "$DEPLOY_KEY" "$keydir/key"
-      AGENT_START="eval \$(ssh-agent -s) >/dev/null && ssh-add -q $keydir/key &&"
+    # Deploy keys handed in as files: copies builder owns, where the recipes look.
+    if [ -d /run/deploy-src ]; then
+      install -d -o builder -m 700 /run/k1-deploy
+      for k in /run/deploy-src/*; do install -o builder -m 600 "$k" "/run/k1-deploy/${k##*/}"; done
     fi
-    su builder -c "cd /work/k1-yocto && $AGENT_START KAS_WORK_DIR=/work/k1-yocto ${SSH_AUTH_SOCK:+SSH_AUTH_SOCK=$SSH_AUTH_SOCK} \
+    su builder -c "cd /work/k1-yocto && KAS_WORK_DIR=/work/k1-yocto ${SSH_AUTH_SOCK:+SSH_AUTH_SOCK=$SSH_AUTH_SOCK} \
         BB_ENV_PASSTHROUGH_ADDITIONS=\"BB_NUMBER_THREADS PARALLEL_MAKE\" BB_NUMBER_THREADS=$JOBS PARALLEL_MAKE=\"-j $JOBS\" \
         kas shell $KAS_FILE -c \"bitbake $TARGET\"" \
       > /work/k1-yocto/build-last.log 2>&1

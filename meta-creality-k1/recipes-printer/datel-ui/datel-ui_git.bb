@@ -29,7 +29,8 @@ PV = "0.5+git${SRCPV}"
 S = "${WORKDIR}/git"
 
 GIT_SSH_COMMAND = "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
-    -o UserKnownHostsFile=${CREALITY_K1_LAYERDIR}/recipes-printer/zklippy/files/github_known_hosts"
+    -o UserKnownHostsFile=${CREALITY_K1_LAYERDIR}/recipes-printer/zklippy/files/github_known_hosts \
+    ${@'-o IdentitiesOnly=yes -i /run/k1-deploy/k1-datel-ui' if os.path.exists('/run/k1-deploy/k1-datel-ui') else ''}"
 
 inherit systemd
 
