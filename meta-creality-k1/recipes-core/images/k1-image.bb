@@ -41,6 +41,8 @@ IMAGE_INSTALL += "k1os-stream"
 # For a look at the running printer over SSH: what each process and thread
 # takes of the two CPUs and of the memory.
 IMAGE_INSTALL += "htop"
+# On-board buzzer: k1os-beep CLI, Moonraker k1os_buzzer component and M300/BEEP macros.
+IMAGE_INSTALL += "k1os-buzzer"
 
 IMAGE_ROOTFS_EXTRA_SPACE = "0"
 
