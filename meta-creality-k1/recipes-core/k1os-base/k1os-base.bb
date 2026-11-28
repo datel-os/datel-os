@@ -5,7 +5,7 @@ LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
 
 SRC_URI = "file://after-volatile-lib.conf file://usr-data.mount file://k1os-datadir.service file://k1os-datadir-setup \
-           file://k1os-wifi.service file://80-wlan.network file://guppyscreen-restart \
+           file://k1os-wifi.service file://80-wlan.network \
            file://k1os-wpa_supplicant.conf file://k1os-wifi-modprobe.conf \
            file://serial-autologin.conf file://k1os-wifi-mac \
            file://k1os-slot file://k1os-slot-test.sh file://k1os-trial-boot.service file://k1os-slot-confirm.service \
@@ -35,7 +35,6 @@ do_install() {
     install -d ${D}${systemd_system_unitdir} ${D}/usr/data ${D}${libexecdir}/k1os ${D}${sysconfdir}/k1os
     install -m 0644 ${WORKDIR}/usr-data.mount ${WORKDIR}/k1os-datadir.service ${D}${systemd_system_unitdir}/
     install -m 0755 ${WORKDIR}/k1os-datadir-setup ${D}${libexecdir}/k1os/datadir-setup
-    install -m 0755 ${WORKDIR}/guppyscreen-restart ${D}${libexecdir}/k1os/guppyscreen-restart
     install -m 0755 ${WORKDIR}/k1os-wifi-mac ${D}${libexecdir}/k1os/wifi-mac
     install -m 0755 ${WORKDIR}/k1os-slot ${D}${libexecdir}/k1os/slot
     install -d ${D}${sbindir}

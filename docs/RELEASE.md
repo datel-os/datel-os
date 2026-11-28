@@ -12,6 +12,7 @@ Development happens in the private repository `datel-os/k1-yocto`; the public re
 | `datel-os-vX.Y.Z-rootfs.squashfs` | the system with zklippy (Kalico's Klipper host ported to Zig) and its own MCU firmware | mmcblk0p7 / p8 |
 | `datel-os-vX.Y.Z.ota.img` | the same packed as a package for the Creality updater (7z, AES); the version inside is `9.X.Y.Z` | the inactive slot |
 | `datel-os-vX.Y.Z-zklippy-src.tar.gz` | zklippy's source at the commit the recipe names (`SRCREV` in `zklippy_git.bb`), under `zklippy-<12 digits>/` | nowhere: the source the GPL asks for |
+| `datel-os-vX.Y.Z-datel-ui-src.tar.gz` | the touch screen's source at the commit the recipe names (`SRCREV_ui` in `datel-ui_git.bb`), under `datel-ui-<12 digits>/` | nowhere: the source the GPL asks for |
 | `SHA256SUMS` | checksums of all files | |
 
 **zklippy.**
@@ -20,6 +21,8 @@ Development happens in the private repository `datel-os/k1-yocto`; the public re
 * `check` requires the archive, with `COPYING`, `build.zig` and `src/main.zig` under the commit's prefix.
 * The runner reads the repository with a read-only deploy key in `~zales/.ssh/k1-zklippy-deploy` on zlsnas: GitHub deploy key 170211863, "zlsnas release runner (read-only)". `build.sh` hands that key into the build container (see DEVELOPMENT.md).
 * Should the key ever be lost, make a new one on the NAS with `ssh-keygen -t ed25519 -N "" -f ~/.ssh/k1-zklippy-deploy`, then add its public half with `gh repo deploy-key add ~/.ssh/k1-zklippy-deploy.pub -R datel-os/k1-zklippy`.
+
+**datel-ui** (the touch screen, GPL-3.0) comes from the private repository `datel-os/k1-datel-ui` in the same way: `collect` archives the commit the recipe names from bitbake's clone, `check` requires `COPYING`, `build.zig` and `src/main.zig` in it. GitHub takes a deploy key for one repository only, so the runner needs a second key for it, and `build.sh` has to hand both into the container. **Not set up yet (28 November 2026): until it is, a release build on the runner cannot fetch datel-ui.**
 
 **What a release never contains:** the bootloader (neither the SPL nor U-Boot, nor the open one from branch `feat/uboot`, which is not verified on the printer), the RTOS `zero.bin` for the third core, and anything for partition `mmcblk0p9`. `tools/release.sh check` refuses every file outside the list above and additionally opens each `.ota.img` to verify that it contains only the kernel and system chunks and that `ota_update.in` installs only `kernel` and `rootfs`. The stock bootloader therefore stays in place and the way back to stock in the other slot keeps working.
 

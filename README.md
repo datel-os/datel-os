@@ -10,7 +10,7 @@ Website: **[datel-os.github.io/datel-os](https://datel-os.github.io/datel-os/)**
 
 - **Linux 6.18** for the K1's Ingenic X2000, maintained in the open at [datel-os/k1-linux](https://github.com/datel-os/k1-linux).
 - **Klipper** with the K1's own MCU firmware built from source on all three microcontrollers, the load-cell probe and input shaping. The host is zklippy, Klipper's host as one native program.
-- **Touch screen** with GuppyScreen: print, heat, move, files, all on the printer.
+- **Touch screen** with datel-ui, Datel OS's own: the print in progress one touch away, files with thumbnails, control, guided filament loading, calibration, Wi-Fi and settings, all on the printer.
 - **Mainsail and Moonraker** in the browser, set up with the printer's name and camera on the first start.
 - **Camera** as snapshots and low-latency WebRTC video, encoded by the X2000's hardware encoder; works in Mainsail and OrcaSlicer.
 - **Timelapse** rendered on the printer by the same hardware encoder.
@@ -53,4 +53,4 @@ Installing over SSH from a checkout of this repository (`tools/flash-slot2.sh`),
 - [Documentation](docs/README.md): installation, Klipper and calibration, camera, Twitch, diagnostics, hardware, building.
 - [What each version brought](docs/HISTORY.md).
 - Build it yourself: Docker and `./build.sh`, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
-- Licensing: our code is MIT; the image contains Linux, Klipper, Moonraker, Mainsail, GuppyScreen and more under their own licenses, see [docs/LICENSES.md](docs/LICENSES.md).
+- Licensing: our code is MIT; the image contains Linux, Klipper, Moonraker, Mainsail, LVGL and more under their own licenses, see [docs/LICENSES.md](docs/LICENSES.md).
