@@ -1,0 +1,19 @@
+# Licensing
+
+Our code, recipes, scripts, documentation and artwork are under the MIT license ([LICENSE](../LICENSE)). The image contains third-party software under its own licenses; every recipe in `meta-creality-k1` names its license and exact source.
+
+| Component | License | Source |
+|---|---|---|
+| Linux 6.18 with the K1's support | GPL-2.0 | [datel-os/k1-linux](https://github.com/datel-os/k1-linux); what mainline lacks for the X2000 is written there from [NebulaOS-KE/NebulaOS-kernel](https://github.com/NebulaOS-KE/NebulaOS-kernel) (Ingenic's SDK kernel 6.6), and a file written from one of the SDK's names it at its top |
+| Kalico (its example configs and docs) and the MCU firmware | GPL-3.0 | [pellcorp/kalico](https://github.com/pellcorp/kalico), [datel-os/k1-kalico-firmware](https://github.com/datel-os/k1-kalico-firmware) (a fork of pellcorp/k1-kalico-firmware) |
+| zklippy, Kalico's host ported to Zig | GPL-3.0 | `datel-os/k1-zklippy` (a private repository); the source of the version in the image is in every release's files as `datel-os-vX.Y.Z-zklippy-src.tar.gz` |
+| Moonraker, Mainsail, moonraker-timelapse | GPL-3.0 | upstream |
+| Mbed TLS 3.6.2 (the DTLS handshake of WebRTC, inside `k1os-camera`) | Apache-2.0 | [Mbed-TLS/mbedtls](https://github.com/Mbed-TLS/mbedtls) |
+| Zig 0.17.1 (build tool only) | MIT | [ziglang.org](https://ziglang.org/) |
+| Spleen bitmap font | BSD-2-Clause | [fcambus/spleen](https://github.com/fcambus/spleen) |
+| GuppyScreen | GPL-3.0, MIT, BSD-3 | upstream |
+| Wi-Fi firmware `brcmfmac43430-sdio.bin` | linux-firmware license (binary) | linux-firmware |
+| AP6212A NVRAM | vendor calibration data, no stated license | Ingenic SDK / stock firmware |
+| Yocto poky, meta-openembedded | MIT and per-package licenses | upstream |
+
+Neither the image nor a release contains the stock bootloader (SPL, U-Boot), the RTOS `zero.bin` of the third core, or the contents of partition `mmcblk0p9`. Nothing is taken from the unlicensed pellcorp/creality repository.

@@ -38,7 +38,7 @@ Tried on the printer: after one counted start the first copy was damaged (16 byt
 
 The stock bootloader's bytes (sectors 34 to 433, read from the printer right before the write and equal to the backup of 5 November) are kept as `stock-bootloader-sectors-34-433.bin`; "Writing it to the eMMC" below has the way back.
 
-What it is for: the stock SPL has no boot counter, so a kernel that hangs before the first service is started again on every power-up, and only the USB mask-ROM boot gets the printer back ([Limitations](../README.md#limitations), number 2). This bootloader counts the boots of a new slot and returns to the other one by itself.
+What it is for: the stock SPL has no boot counter, so a kernel that hangs before the first service is started again on every power-up, and only the USB mask-ROM boot gets the printer back ([Limitations](LIMITATIONS.md), number 2). This bootloader counts the boots of a new slot and returns to the other one by itself.
 
 ## Source and licence
 
