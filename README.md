@@ -16,7 +16,8 @@ Website: **[datel-os.github.io/datel-os](https://datel-os.github.io/datel-os/)**
 - **Timelapse** rendered on the printer by the same hardware encoder.
 - **Twitch live stream** with print status, temperatures and statistics in the picture, controlled from Mainsail.
 - **Buzzer** on the mainboard (`gpio-leds` on `PC20`): automatic print-finished and error beep rhythms, `M300` / `BEEP` macros, and `k1os-beep` over SSH.
-- **Safe updates.** Two system slots: a new version starts as a trial, and a power cycle brings the previous one back until you keep it (`SLOT_KEEP` in Mainsail's console).
+- **Safe updates.** Two system slots: a new version starts as a trial, and a power cycle brings the previous one back until you keep it (on the screen, or `SLOT_KEEP` in Mainsail's console).
+- **Updates from the screen.** Settings > System update downloads the latest release, checks it and writes it into the other slot; restart, and keep it once it runs.
 - **Beeps.** The board's buzzer sounds when a print finishes or fails, and `M300` and `BEEP` work in macros.
 - **Stays up.** Hardware watchdog, compressed swap, a flight recorder of the last minutes before Klipper stops, the journal kept across a reboot.
 

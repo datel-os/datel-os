@@ -16,6 +16,7 @@ SRC_URI = "file://after-volatile-lib.conf file://usr-data.mount file://k1os-data
            file://fw_env.config"
 SRC_URI += "file://k1os-htop.sh"
 SRC_URI += "file://k1os_slot.py file://k1os_slot.cfg file://k1os-slot-moonraker.conf file://k1os_slot_test.py"
+SRC_URI += "file://k1os-update file://k1os-update-test.py file://k1os_update.py file://k1os-update-moonraker.conf file://k1os_update_test.py"
 S = "${WORKDIR}"
 
 inherit systemd allarch
@@ -29,6 +30,10 @@ do_compile() {
     sh ${WORKDIR}/k1os-slot-test.sh ${WORKDIR}/k1os-slot
     # the Moonraker component that runs it for SLOT_STATUS and SLOT_KEEP
     python3 ${WORKDIR}/k1os_slot_test.py ${WORKDIR}/k1os_slot.py ${WORKDIR}/k1os-slot
+    # the update from the touch screen: the slot writer, and the Moonraker
+    # component that downloads a release and runs it
+    python3 ${WORKDIR}/k1os-update-test.py ${WORKDIR}/k1os-update ${WORKDIR}/k1os-slot
+    python3 ${WORKDIR}/k1os_update_test.py ${WORKDIR}/k1os_update.py ${WORKDIR}/k1os-update ${WORKDIR}/k1os-slot
 }
 
 do_install() {
@@ -73,8 +78,13 @@ do_install() {
     install -D -m 0644 ${WORKDIR}/k1os_slot.py ${D}${datadir}/moonraker/moonraker/components/k1os_slot.py
     install -D -m 0644 ${WORKDIR}/k1os-slot-moonraker.conf ${D}${sysconfdir}/k1os/moonraker.d/k1os-slot.conf
     install -D -m 0644 ${WORKDIR}/k1os_slot.cfg ${D}${datadir}/k1os/slot.cfg
+    # the update from the touch screen (k1os_update component, k1os-update)
+    install -m 0755 ${WORKDIR}/k1os-update ${D}${libexecdir}/k1os/update
+    ln -sf ${libexecdir}/k1os/update ${D}${sbindir}/k1os-update
+    install -D -m 0644 ${WORKDIR}/k1os_update.py ${D}${datadir}/moonraker/moonraker/components/k1os_update.py
+    install -D -m 0644 ${WORKDIR}/k1os-update-moonraker.conf ${D}${sysconfdir}/k1os/moonraker.d/k1os-update.conf
 }
 
 FILES:${PN} += "${systemd_system_unitdir} /usr/data ${datadir}/moonraker ${datadir}/k1os"
 # libubootenv-bin: fw_printenv and fw_setenv for the open bootloader's boot counter
-RDEPENDS:${PN} += "util-linux-mountpoint wpa-supplicant openssh-keygen iproute2 libubootenv-bin"
+RDEPENDS:${PN} += "python3-core util-linux-mountpoint wpa-supplicant openssh-keygen iproute2 libubootenv-bin"

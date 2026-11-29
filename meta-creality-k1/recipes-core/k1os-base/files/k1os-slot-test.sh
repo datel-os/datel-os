@@ -80,6 +80,18 @@ fresh; boot 8; set_marker ota:kernel2; run keep
 run release; is "release points at the other slot" "$(marker)" ota:kernel
 is "release removes boot-keep" "$(ls "$T/boot-keep" 2>/dev/null)" ""
 
+# switch: the trial of a system written into the other slot; the kept
+# system stays kept and comes back after a power cycle
+fresh; boot 7; set_marker ota:kernel; run keep
+run switch; is "switch points at the other slot" "$? $(marker)" "0 ota:kernel2"
+is "switch leaves boot-keep" "$(cat "$T/boot-keep")" ota:kernel
+boot 8; run trial; run confirm
+is "the new system's trial points back at the kept one" "$(marker)" ota:kernel
+boot 7; run trial; run confirm
+is "the kept system comes back for good" "$(marker)" ota:kernel
+empty 6; run switch
+is "switch refuses an empty slot" "$? $(marker)" "1 ota:kernel"
+
 # the other slot is being written (or a write broke off): never the next boot
 for part in 5 7; do
     fresh; boot 8; set_marker ota:kernel2; run keep; empty $part
@@ -97,7 +109,7 @@ fresh; boot 8; set_marker ota:kernel2; rm -f "$T/p5"
 run trial; is "unreadable partition: trial as before" "$(marker)" ota:kernel
 
 # an unknown root never reaches the marker
-for cmd in trial confirm keep release; do
+for cmd in trial confirm keep release switch; do
     fresh; echo "console=ttyS2 root=PARTUUID=1234 ro" > "$T/cmdline"; set_marker ota:kernel2
     echo ota:kernel2 > "$T/boot-keep"
     run $cmd; is "unknown root: $cmd leaves the marker" "$(marker)" ota:kernel2
