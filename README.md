@@ -9,8 +9,9 @@ Website: **[datel-os.github.io/datel-os](https://datel-os.github.io/datel-os/)**
 ## Features
 
 - **Linux 6.18** for the K1's Ingenic X2000, maintained in the open at [datel-os/k1-linux](https://github.com/datel-os/k1-linux).
-- **Klipper** with the K1's own MCU firmware built from source on all three microcontrollers, the load-cell probe and input shaping. The host is zklippy, Klipper's host as one native program.
-- **Touch screen** with datel-ui, Datel OS's own: the print in progress one touch away, files with thumbnails, control, guided filament loading, calibration, Wi-Fi and settings, all on the printer.
+- **Klipper** with the K1's own MCU firmware built from source on all three microcontrollers, the load-cell probe and input shaping, `SHAPER_CALIBRATE` on the printer. The host is zklippy, Klipper's host as one native program.
+- **Touch screen** with datel-ui, Datel OS's own: the print in progress one touch away with a progress ring, temperature graphs, files with thumbnails, control, guided filament loading, calibration, Wi-Fi and settings, all on the printer.
+- **First-start guide** like the stock firmware's: network, then a self-check that levels the bed, calibrates the input shaper and tunes the nozzle (about 11 minutes).
 - **Mainsail and Moonraker** in the browser, set up with the printer's name and camera on the first start.
 - **Camera** as snapshots and low-latency WebRTC video, encoded by the X2000's hardware encoder; works in Mainsail and OrcaSlicer.
 - **Timelapse** rendered on the printer by the same hardware encoder.
@@ -38,6 +39,14 @@ datel-ui on the K1's 800×480 panel:
 <td><img src="site/screenshots/filament.png" width="400" alt="Filament"><br>Filament</td>
 <td><img src="site/screenshots/settings.png" width="400" alt="Settings"><br>Settings</td>
 </tr>
+<tr>
+<td><img src="site/screenshots/temperature.png" width="400" alt="Setting a temperature"><br>Setting a temperature</td>
+<td><img src="site/screenshots/setup.png" width="400" alt="First-start guide: the self-check"><br>First-start guide: the self-check</td>
+</tr>
+<tr>
+<td><img src="site/screenshots/update.png" width="400" alt="System update"><br>System update</td>
+<td></td>
+</tr>
 </table>
 
 ## Before you install
@@ -50,21 +59,21 @@ datel-ui on the K1's 800×480 panel:
 
 Datel OS goes into the second system slot; stock stays in the first.
 
-1. Download `datel-os-v1.2.0.ota.img` from the [latest release](https://github.com/datel-os/datel-os/releases/latest).
-2. Copy it to the printer under the name the stock updater expects (version `1.2.0` becomes `V9.1.2.0`):
+1. Download `datel-os-v1.3.0.ota.img` from the [latest release](https://github.com/datel-os/datel-os/releases/latest).
+2. Copy it to the printer under the name the stock updater expects (version `1.3.0` becomes `V9.1.3.0`):
 
    ```bash
-   scp datel-os-v1.2.0.ota.img root@<printer-ip>:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.2.0.img
+   scp datel-os-v1.3.0.ota.img root@<printer-ip>:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.3.0.img
    ```
 
 3. Let the stock updater write it:
 
    ```bash
-   ssh root@<printer-ip> /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.2.0.img
+   ssh root@<printer-ip> /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.3.0.img
    ```
 
 4. Power the printer off and on. Datel OS starts as a trial. Open `http://<printer-ip>/`; if Klipper reports that the MCU is shut down, run `FIRMWARE_RESTART` once.
-5. When you are happy, type `SLOT_KEEP` in Mainsail's console. Until then, a power cycle returns to stock.
+5. When you are happy, tap Keep when the screen asks (or type `SLOT_KEEP` in Mainsail's console). Until then, a power cycle returns to stock. Later versions install from the screen: Settings > System update.
 
 Installing over SSH from a checkout of this repository (`tools/flash-slot2.sh`), Datel OS in both slots, going back to stock and recovery: [docs/INSTALL.md](docs/INSTALL.md).
 

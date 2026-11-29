@@ -184,7 +184,7 @@
           <a class="btn primary" href="https://github.com/datel-os/datel-os/releases/latest">Download</a>
           <a class="btn" href="#install">How to install</a>
         </div>
-        <div class="meta">Latest: <b>1.2.0</b> · Linux 6.18 · MIT and GPL</div>
+        <div class="meta">Latest: <b>1.3.0</b> · Linux 6.18 · MIT and GPL</div>
       </div>
       <svg class="hero-logo" viewBox="0 0 64 64" role="img" aria-label="Datel OS logo: a woodpecker"><path d="M30 6c-6 0-9 3-9 3l3 9c-2 4-2 9 0 13 3 7 9 12 12 19h6c-3-8-1-14 2-20 2-4 2-10-1-15h-3c-1-4-4-9-10-9z" fill="#1c1c1c"/>
   <path d="M21 9c3-4 10-5 14-1 2 2 2 5 0 7-4-1-9-1-12 1z" fill="#d7263d"/>
@@ -213,7 +213,7 @@
         <div class="card">
           <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M11 18h2"/></svg></div>
           <h3>Touch screen</h3>
-          <p>datel-ui on the printer's own display: the print one touch away, files with thumbnails, control, filament and calibration.</p>
+          <p>datel-ui on the printer's own display: the print one touch away with a progress ring, temperature graphs, files with thumbnails, control, filament and calibration, and a first-start guide with a self-check.</p>
         </div>
         <div class="card">
           <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 22h8M12 18v4"/></svg></div>
@@ -260,6 +260,9 @@
         <figure><img src="screenshots/control.png" alt="Control" loading="lazy" width="800" height="480"><figcaption>Control</figcaption></figure>
         <figure><img src="screenshots/filament.png" alt="Filament" loading="lazy" width="800" height="480"><figcaption>Filament</figcaption></figure>
         <figure><img src="screenshots/settings.png" alt="Settings" loading="lazy" width="800" height="480"><figcaption>Settings</figcaption></figure>
+        <figure><img src="screenshots/temperature.png" alt="Setting a temperature" loading="lazy" width="800" height="480"><figcaption>Setting a temperature</figcaption></figure>
+        <figure><img src="screenshots/setup.png" alt="First-start guide: the self-check" loading="lazy" width="800" height="480"><figcaption>First-start guide</figcaption></figure>
+        <figure><img src="screenshots/update.png" alt="System update" loading="lazy" width="800" height="480"><figcaption>System update</figcaption></figure>
       </div>
     </div>
   </section>
@@ -272,16 +275,16 @@
       <div class="steps">
         <div class="step">
           <h3>Download the package</h3>
-          <p>Get <code>datel-os-v1.2.0.ota.img</code> from the <a href="https://github.com/datel-os/datel-os/releases/latest">latest release</a>.</p>
+          <p>Get <code>datel-os-v1.3.0.ota.img</code> from the <a href="https://github.com/datel-os/datel-os/releases/latest">latest release</a>.</p>
         </div>
         <div class="step">
           <h3>Copy it to the printer</h3>
-          <p>Under the name the stock updater expects; version <code>1.2.0</code> becomes <code>V9.1.2.0</code>.</p>
-          <pre>scp datel-os-v1.2.0.ota.img root@&lt;printer-ip&gt;:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.2.0.img</pre>
+          <p>Under the name the stock updater expects; version <code>1.3.0</code> becomes <code>V9.1.3.0</code>.</p>
+          <pre>scp datel-os-v1.3.0.ota.img root@&lt;printer-ip&gt;:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.3.0.img</pre>
         </div>
         <div class="step">
           <h3>Let the stock updater write it</h3>
-          <pre>ssh root@&lt;printer-ip&gt; /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.2.0.img</pre>
+          <pre>ssh root@&lt;printer-ip&gt; /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.3.0.img</pre>
         </div>
         <div class="step">
           <h3>Power the printer off and on</h3>
@@ -289,7 +292,7 @@
         </div>
         <div class="step">
           <h3>Keep it</h3>
-          <p>Type <code>SLOT_KEEP</code> in Mainsail's console. Until you do, a power cycle returns to stock.</p>
+          <p>The screen asks whether to keep Datel OS (or type <code>SLOT_KEEP</code> in Mainsail's console). Until you do, a power cycle returns to stock.</p>
         </div>
       </div>
 
