@@ -11,6 +11,10 @@
 #            /usr/data/k1os/boot-keep names this slot
 #   keep     write this slot's name into boot-keep and stay on it from now on
 #   release  remove boot-keep; the next boot goes to the other slot
+#   switch   point the next boot at the other slot and leave boot-keep as it
+#            is: the trial of a system just written there (k1os-update). The
+#            kept system stays kept, so a power cycle during that trial
+#            brings it back for good.
 #   status   show the running slot, the next slot and boot-keep
 #
 # boot-keep holds the marker text of the slot that was kept. /usr/data is
@@ -206,6 +210,14 @@ case "$1" in
             exit 1
         fi
         rm -f "$KEEP"; write "$o" ;;
+    switch)
+        o=$(other)
+        [ "$o" = unknown ] && { echo "k1os-slot: unknown root in $CMDLINE, marker untouched" >&2; exit 1; }
+        if ! holds_system "$o"; then
+            echo "k1os-slot: the other slot ($o) holds no system, marker untouched" >&2
+            exit 1
+        fi
+        write "$o" ;;
     arm)
         uboot_arm "${2:-0}" ;;
     status)
@@ -225,5 +237,5 @@ case "$1" in
         holds_system "$(other)" || [ "$(other)" = unknown ] || echo "other:   no system (being written, or a write broke off)"
         uboot_status ;;
     *)
-        echo "usage: k1os-slot trial|confirm|keep|release|arm [seconds]|status" >&2; exit 1 ;;
+        echo "usage: k1os-slot trial|confirm|keep|release|switch|arm [seconds]|status" >&2; exit 1 ;;
 esac

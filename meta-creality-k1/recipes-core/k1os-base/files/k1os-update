@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+# Write a Datel OS release into the slot that is not running, on the printer
+# itself: the counterpart of tools/flash-slot2.sh for an update from the touch
+# screen or Mainsail (Moonraker component k1os_update), and over SSH.
+#
+#   k1os-update write   <xImage> <rootfs.squashfs>   write and verify the other slot
+#   k1os-update install <xImage> <rootfs.squashfs> [--watchdog S]
+#                       write, verify, then point the next boot at that slot
+#                       (k1os-slot switch) and, with the open bootloader,
+#                       count its boots (k1os-slot arm S)
+#
+# Only from a system that is kept: the other slot holds the system a trial
+# falls back to, and while this one is on trial that is the only one known
+# to work. "k1os-slot keep" first.
+#
+# While the slot is written it holds no system, and says so: the first 4 KiB
+# of its kernel and of its rootfs are zeroed first and written last, after the
+# rest was read back from the eMMC. k1os-slot never makes a slot whose kernel
+# or rootfs starts with a zero block the next boot, so a write that broke off
+# (power cut, crash) cannot be started.
+#
+# Progress goes to stdout as "step <what>" and "progress <percent>" lines.
+#
+# The paths can be set from outside for k1os-update-test.py.
+#
+# MIT License, part of Datel OS.
+import os
+import subprocess
+import sys
+
+BLOCK = 4096
+PART = os.environ.get("K1OS_UPDATE_PART", "/dev/mmcblk0p")
+SLOT = os.environ.get("K1OS_UPDATE_SLOT", "/usr/libexec/k1os/slot")
+DROP = os.environ.get("K1OS_UPDATE_DROP_CACHES", "/proc/sys/vm/drop_caches")
+# kernel and rootfs partition of the slot written while the other one runs
+TARGET = {"ota:kernel": ("ota:kernel2", 6, 8), "ota:kernel2": ("ota:kernel", 5, 7)}
+CHUNK = 1 << 20
+
+
+class Stop(Exception):
+    pass
+
+
+def say(*words):
+    print(*words, flush=True)
+
+
+def slot(*args):
+    r = subprocess.run([SLOT, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       universal_newlines=True, timeout=60)
+    return r.returncode, r.stdout.strip()
+
+
+def slot_status():
+    rc, out = slot("status")
+    if rc != 0:
+        raise Stop("k1os-slot status failed: " + out)
+    fields = {}
+    for line in out.splitlines():
+        k, sep, v = line.partition(":")
+        if sep:
+            fields[k.strip()] = v.strip()
+    return fields
+
+
+def size_of(path):
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        return os.lseek(fd, 0, os.SEEK_END)
+    finally:
+        os.close(fd)
+
+
+def drop_caches(fd):
+    """The read-back is to come from the eMMC, not from the pages the write
+    left in memory."""
+    os.fsync(fd)
+    try:
+        os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+    except (AttributeError, OSError):
+        pass
+    try:
+        with open(DROP, "w") as f:
+            f.write("3\n")
+    except OSError:
+        pass
+
+
+def copy(src, dev, start, end, report):
+    """Bytes start..end of the file src into the device at the same offsets."""
+    with open(src, "rb") as f:
+        f.seek(start)
+        fd = os.open(dev, os.O_WRONLY)
+        try:
+            os.lseek(fd, start, os.SEEK_SET)
+            pos = start
+            while pos < end:
+                buf = f.read(min(CHUNK, end - pos))
+                if not buf:
+                    raise Stop("%s ended early" % src)
+                view = memoryview(buf)
+                while view:
+                    n = os.write(fd, view)
+                    view = view[n:]
+                pos += len(buf)
+                report(len(buf))
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
+def same(src, dev, start, end, report):
+    """Do bytes start..end of the device read back as in src?"""
+    fd = os.open(dev, os.O_RDONLY)
+    try:
+        drop_caches(fd)
+        os.lseek(fd, start, os.SEEK_SET)
+        with open(src, "rb") as f:
+            f.seek(start)
+            pos = start
+            while pos < end:
+                n = min(CHUNK, end - pos)
+                want = f.read(n)
+                got = b""
+                while len(got) < n:
+                    part = os.read(fd, n - len(got))
+                    if not part:
+                        return False
+                    got += part
+                if got != want:
+                    return False
+                pos += n
+                report(n)
+    finally:
+        os.close(fd)
+    return True
+
+
+def zero_head(dev):
+    fd = os.open(dev, os.O_WRONLY)
+    try:
+        os.write(fd, bytes(BLOCK))
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def write(kernel, rootfs):
+    st = slot_status()
+    running = st.get("running", "unknown")
+    if running not in TARGET:
+        raise Stop("unknown running slot (%s)" % running)
+    if not st.get("keep", "").startswith("yes"):
+        raise Stop("this system is on trial: keep it first (k1os-slot keep), "
+                   "the other slot holds the system a trial falls back to")
+    mark, kp, rp = TARGET[running]
+    kdev, rdev = PART + str(kp), PART + str(rp)
+    images = [(kernel, kdev), (rootfs, rdev)]
+    for src, dev in images:
+        n = os.path.getsize(src)
+        if n < 2 * BLOCK:
+            raise Stop("%s is shorter than two blocks" % src)
+        with open(src, "rb") as f:
+            if not f.read(BLOCK).strip(b"\0"):
+                raise Stop("%s starts with a zero block; it would read as an empty slot" % src)
+        if n > size_of(dev):
+            raise Stop("%s (%d B) does not fit %s (%d B)" % (src, n, dev, size_of(dev)))
+
+    # each image is written once and read back once
+    total = sum(2 * os.path.getsize(s) for s, _ in images)
+    done = [0, -1]
+
+    def report(n):
+        done[0] += n
+        pct = min(100, done[0] * 100 // total)
+        if pct != done[1]:
+            done[1] = pct
+            say("progress", pct)
+
+    say("step", "slot", mark, "holds no system from here on")
+    for _, dev in images:
+        zero_head(dev)
+    for src, dev in images:
+        n = os.path.getsize(src)
+        say("step", "writing", src, "->", dev)
+        copy(src, dev, BLOCK, n, report)
+        say("step", "reading back", dev)
+        if not same(src, dev, BLOCK, n, report):
+            raise Stop("%s does not read back as written; slot %s holds no system" % (dev, mark))
+    say("step", "first blocks: slot", mark, "holds a system again")
+    # rootfs first, kernel last, as flash-slot2.sh: the kernel's block is what
+    # makes the slot one to start
+    for src, dev in reversed(images):
+        copy(src, dev, 0, BLOCK, report)
+    for src, dev in images:
+        if not same(src, dev, 0, os.path.getsize(src), lambda n: None):
+            for _, d in images:
+                zero_head(d)
+            raise Stop("%s does not read back as written; slot %s is marked as holding no system" % (dev, mark))
+        report(BLOCK)
+    say("progress", 100)
+    say("step", "slot", mark, "written and verified")
+    return mark
+
+
+def install(kernel, rootfs, watchdog):
+    mark = write(kernel, rootfs)
+    rc, out = slot("switch")
+    if rc != 0:
+        raise Stop("k1os-slot switch failed: " + out)
+    say("step", out)
+    # the open bootloader counts the new system's boots; stock has no counter
+    rc, out = slot("arm", str(watchdog))
+    say("step", out if rc == 0 else "no boot counter: " + out)
+    say("step", "restart to start", mark)
+
+
+def main(argv):
+    try:
+        if len(argv) >= 3 and argv[0] == "write":
+            write(argv[1], argv[2])
+        elif len(argv) >= 3 and argv[0] == "install":
+            wdt = 0
+            if len(argv) == 5 and argv[3] == "--watchdog" and argv[4].isdigit():
+                wdt = int(argv[4])
+            elif len(argv) != 3:
+                raise Stop("usage")
+            install(argv[1], argv[2], wdt)
+        else:
+            raise Stop("usage")
+    except Stop as e:
+        if str(e) == "usage":
+            print("usage: k1os-update write|install <xImage> <rootfs> [--watchdog S]", file=sys.stderr)
+            return 2
+        say("error", e)
+        return 1
+    except OSError as e:
+        say("error", e)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

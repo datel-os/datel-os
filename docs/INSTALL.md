@@ -48,6 +48,16 @@ KERNEL=dl/datel-os-vX.Y.Z-xImage ROOTFS=dl/datel-os-vX.Y.Z-rootfs.squashfs PRINT
 
 4. Restart. From stock **power the printer off and on** (the MCU firmware changes only on a cold start). From a running Datel OS a `reboot` is enough.
 
+## Updating from the screen
+
+From Datel OS 1.2.0 on, Settings > System update on the touch screen asks GitHub for the latest release of datel-os/datel-os. Install downloads its kernel and system into `/usr/data/k1os/update`, checks them against the release's `SHA256SUMS` and has `k1os-update` write them into the slot that is not running, in the same order as `tools/flash-slot2.sh` (the slot reads as empty until the write was read back). Then the next boot points at that slot and, with the open bootloader, its boots are counted with 30 s on the watchdog. The printer keeps working until you restart it; the new system starts as a trial and asks on the screen whether to keep it.
+
+Nothing is downloaded or written while a print runs or is paused, or while Klipper does not say whether one does. A system that is itself on trial does not install: the other slot holds the system its trial falls back to, so keep it first.
+
+The same over HTTP (Moonraker component `k1os_update`): `GET /server/k1os/update`, `POST /server/k1os/update/check`, `POST /server/k1os/update/install`; progress goes out as `notify_k1os_update_changed`. Over SSH: `k1os-update install <xImage> <rootfs.squashfs>`.
+
+Tested on 29 November 2026 from slot 1 (kept, the version made to read 1.0.1): the release v1.1.0 was downloaded and written into slot 2 in 50 s, both partitions read back equal to `SHA256SUMS`, the printer started slot 2 as a trial and passed the 23 checks of the release test, and a restart without keep went back to slot 1.
+
 ## Trial boot and keeping a slot
 
 Datel OS boots as a trial. Its first step, before any file system is mounted, points the marker back at the other slot. If anything hangs after that, a power cycle brings the previous system back. The new slot stays only after:
