@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Datel OS — open firmware for the Creality K1</title>
+<meta name="description" content="Datel OS replaces the Creality K1's stock system with open firmware built from source: Linux 6.18, Klipper with open MCU firmware, the touch screen, Mainsail and a hardware-encoded camera.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%20%20%3C%21--%20Datel%20OS%3A%20a%20woodpecker%2C%20head%20on%2C%20beak%20to%20the%20right%20--%3E%20%20%3Ctitle%3EDatel%20OS%3C/title%3E%20%20%3Cpath%20d%3D%22M30%206c-6%200-9%203-9%203l3%209c-2%204-2%209%200%2013%203%207%209%2012%2012%2019h6c-3-8-1-14%202-20%202-4%202-10-1-15h-3c-1-4-4-9-10-9z%22%20fill%3D%22%231c1c1c%22/%3E%20%20%3Cpath%20d%3D%22M21%209c3-4%2010-5%2014-1%202%202%202%205%200%207-4-1-9-1-12%201z%22%20fill%3D%22%23d7263d%22/%3E%20%20%3Cpath%20d%3D%22M34%2011l20%207-20%205z%22%20fill%3D%22%23f2b705%22/%3E%20%20%3Ccircle%20cx%3D%2229%22%20cy%3D%2214%22%20r%3D%222.6%22%20fill%3D%22%23ffffff%22/%3E%20%20%3Ccircle%20cx%3D%2229.8%22%20cy%3D%2214%22%20r%3D%221.2%22%20fill%3D%22%231c1c1c%22/%3E%20%20%3Cpath%20d%3D%22M27%2031c2%203%205%206%207%2010%202-2%202-6%201-9z%22%20fill%3D%22%23ffffff%22%20opacity%3D%22.9%22/%3E%3C/svg%3E">
+<meta property="og:title" content="Datel OS">
+<meta property="og:description" content="Open firmware for the Creality K1, built from source.">
+<style>
+  :root {
+    --bg: #0e0e10;
+    --bg-2: #16161a;
+    --card: #1b1b20;
+    --line: #2a2a31;
+    --text: #ececf1;
+    --muted: #a3a3ad;
+    --red: #d7263d;
+    --yellow: #f2b705;
+    --radius: 14px;
+    --max: 1080px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--yellow); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 20px; }
+
+  /* top bar */
+  header.bar {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(14, 14, 16, .85);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+  header.bar .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 700; letter-spacing: .2px; }
+  .brand svg { width: 30px; height: 30px; }
+  nav a { color: var(--muted); margin-left: 22px; font-size: 15px; }
+  nav a:hover { color: var(--text); text-decoration: none; }
+
+  /* hero */
+  .hero { position: relative; overflow: hidden; padding: 96px 0 88px; }
+  .hero::before {
+    content: ""; position: absolute; inset: -40% -10% auto auto; width: 720px; height: 720px;
+    background: radial-gradient(closest-side, rgba(215, 38, 61, .28), transparent 70%);
+    pointer-events: none;
+  }
+  .hero::after {
+    content: ""; position: absolute; inset: auto auto -50% -10%; width: 620px; height: 620px;
+    background: radial-gradient(closest-side, rgba(242, 183, 5, .14), transparent 70%);
+    pointer-events: none;
+  }
+  .hero .wrap { position: relative; display: grid; grid-template-columns: 1.3fr .7fr; gap: 40px; align-items: center; }
+  .eyebrow { color: var(--yellow); font-weight: 600; font-size: 14px; letter-spacing: 1.6px; text-transform: uppercase; }
+  h1 { font-size: clamp(40px, 6vw, 68px); line-height: 1.04; margin: 14px 0 18px; letter-spacing: -1.5px; }
+  h1 span { color: var(--red); }
+  .lead { font-size: 20px; color: var(--muted); max-width: 40ch; margin: 0 0 32px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 13px 22px; border-radius: 999px; font-weight: 600; font-size: 16px;
+    border: 1px solid var(--line); color: var(--text); background: var(--bg-2);
+  }
+  .btn:hover { text-decoration: none; border-color: #3a3a44; }
+  .btn.primary { background: var(--red); border-color: var(--red); color: #fff; }
+  .btn.primary:hover { background: #c01f35; }
+  .hero-logo { justify-self: center; width: min(320px, 70vw); filter: drop-shadow(0 30px 60px rgba(0,0,0,.6)); }
+  .meta { margin-top: 26px; color: var(--muted); font-size: 14px; }
+  .meta b { color: var(--text); font-weight: 600; }
+
+  section { padding: 80px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -.8px; margin: 0 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 40px; max-width: 60ch; }
+
+  /* features */
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 24px; transition: border-color .2s, transform .2s;
+  }
+  .card:hover { border-color: #3a3a44; transform: translateY(-2px); }
+  .icon {
+    width: 42px; height: 42px; border-radius: 11px; display: grid; place-items: center;
+    background: rgba(215, 38, 61, .14); color: var(--red); margin-bottom: 14px;
+  }
+  .card:nth-child(3n+2) .icon { background: rgba(242, 183, 5, .14); color: var(--yellow); }
+  .card:nth-child(3n) .icon { background: rgba(236, 236, 241, .08); color: var(--text); }
+  .icon svg { width: 22px; height: 22px; }
+  .card h3 { margin: 0 0 6px; font-size: 18px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+
+  /* install */
+  .steps { counter-reset: step; display: grid; gap: 14px; max-width: 820px; }
+  .step {
+    position: relative; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 20px 22px 20px 70px;
+  }
+  .step::before {
+    counter-increment: step; content: counter(step);
+    position: absolute; left: 20px; top: 18px; width: 32px; height: 32px; border-radius: 50%;
+    display: grid; place-items: center; font-weight: 700; font-size: 15px;
+    background: var(--red); color: #fff;
+  }
+  .step h3 { margin: 4px 0 6px; font-size: 17px; }
+  .step p { margin: 0; color: var(--muted); font-size: 15px; }
+  pre {
+    margin: 12px 0 0; padding: 14px 16px; border-radius: 10px; overflow-x: auto;
+    background: #0a0a0c; border: 1px solid var(--line);
+    font: 13.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #e6e6ea;
+  }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; }
+  p code, li code { background: #24242b; padding: 1px 6px; border-radius: 6px; }
+
+  .notes { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 28px; max-width: 820px; }
+  .note { border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; background: var(--bg-2); }
+  .note h3 { margin: 0 0 8px; font-size: 16px; }
+  .note ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 15px; }
+  .note li { margin: 4px 0; }
+  .note.warn { border-color: rgba(242, 183, 5, .35); }
+
+  .shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .shots figure { margin: 0; }
+  .shots img { width: 100%; height: auto; display: block; border-radius: 12px; border: 1px solid var(--line); }
+  .shots figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; }
+  @media (max-width: 860px) { .shots { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 560px) { .shots { grid-template-columns: 1fr; } }
+
+  footer { border-top: 1px solid var(--line); padding: 36px 0 48px; color: var(--muted); font-size: 14px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 14px 28px; justify-content: space-between; align-items: center; }
+  footer nav a { margin: 0 18px 0 0; }
+
+  @media (max-width: 860px) {
+    .hero { padding: 64px 0; }
+    .hero .wrap { grid-template-columns: 1fr; }
+    .hero-logo { grid-row: 1; width: 160px; justify-self: start; }
+    .grid { grid-template-columns: 1fr 1fr; }
+    .notes { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    body { font-size: 16px; }
+    nav a:not(.gh) { display: none; }
+    .grid { grid-template-columns: 1fr; }
+    .lead { font-size: 18px; }
+    .step { padding-left: 62px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="#"><svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true"><path d="M30 6c-6 0-9 3-9 3l3 9c-2 4-2 9 0 13 3 7 9 12 12 19h6c-3-8-1-14 2-20 2-4 2-10-1-15h-3c-1-4-4-9-10-9z" fill="#1c1c1c"/>
+  <path d="M21 9c3-4 10-5 14-1 2 2 2 5 0 7-4-1-9-1-12 1z" fill="#d7263d"/>
+  <path d="M34 11l20 7-20 5z" fill="#f2b705"/>
+  <circle cx="29" cy="14" r="2.6" fill="#ffffff"/>
+  <circle cx="29.8" cy="14" r="1.2" fill="#1c1c1c"/>
+  <path d="M27 31c2 3 5 6 7 10 2-2 2-6 1-9z" fill="#ffffff" opacity=".9"/></svg> Datel OS</a>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#screen">Screen</a>
+      <a href="#install">Install</a>
+      <a class="gh" href="https://github.com/datel-os/datel-os">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="hero">
+    <div class="wrap">
+      <div>
+        <div class="eyebrow">Open firmware for the Creality K1</div>
+        <h1>Your K1,<br><span>built from source.</span></h1>
+        <p class="lead">Datel OS replaces the printer's stock system with an open one: a current Linux kernel, Klipper with open firmware on every microcontroller, the touch screen, Mainsail and a hardware-encoded camera. Stock stays on the printer as the way back.</p>
+        <div class="cta">
+          <a class="btn primary" href="https://github.com/datel-os/datel-os/releases/latest">Download</a>
+          <a class="btn" href="#install">How to install</a>
+        </div>
+        <div class="meta">Latest: <b>1.3.0</b> · Linux 6.18 · MIT and GPL</div>
+      </div>
+      <svg class="hero-logo" viewBox="0 0 64 64" role="img" aria-label="Datel OS logo: a woodpecker"><path d="M30 6c-6 0-9 3-9 3l3 9c-2 4-2 9 0 13 3 7 9 12 12 19h6c-3-8-1-14 2-20 2-4 2-10-1-15h-3c-1-4-4-9-10-9z" fill="#1c1c1c"/>
+  <path d="M21 9c3-4 10-5 14-1 2 2 2 5 0 7-4-1-9-1-12 1z" fill="#d7263d"/>
+  <path d="M34 11l20 7-20 5z" fill="#f2b705"/>
+  <circle cx="29" cy="14" r="2.6" fill="#ffffff"/>
+  <circle cx="29.8" cy="14" r="1.2" fill="#1c1c1c"/>
+  <path d="M27 31c2 3 5 6 7 10 2-2 2-6 1-9z" fill="#ffffff" opacity=".9"/></svg>
+    </div>
+  </div>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>What you get</h2>
+      <p class="sub">Everything the K1 does with stock firmware, from open source, and a few things it never did.</p>
+      <div class="grid">
+        <div class="card">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg></div>
+          <h3>Linux 6.18</h3>
+          <p>A current kernel for the Ingenic X2000, developed in the open on upstream's drivers.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M6 21V10l6-6 6 6v11"/><path d="M10 21v-6h4v6"/></svg></div>
+          <h3>Klipper, all open</h3>
+          <p>Open firmware on all three microcontrollers, the load-cell probe, input shaping, and a fast native Klipper host.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M11 18h2"/></svg></div>
+          <h3>Touch screen</h3>
+          <p>datel-ui on the printer's own display: the print one touch away with a progress ring, temperature graphs, files with thumbnails, control, filament and calibration, and a first-start guide with a self-check.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 22h8M12 18v4"/></svg></div>
+          <h3>Mainsail</h3>
+          <p>Mainsail and Moonraker in the browser, set up with the printer's name and camera on the first start.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></div>
+          <h3>Camera &amp; timelapse</h3>
+          <p>Snapshots and low-latency WebRTC video from the X2000's hardware encoder, timelapses rendered on the printer.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2H3v16h5v4l4-4h5l4-4V2z"/><path d="M11 7v4M16 7v4"/></svg></div>
+          <h3>Live on Twitch</h3>
+          <p>Stream your print with status, temperatures and statistics in the picture, started from Mainsail.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 4v6h6"/><path d="M3.5 15a9 9 0 1 0 2.1-9.4L1 10"/></svg></div>
+          <h3>Safe updates</h3>
+          <p>Two system slots. Settings &gt; System update on the screen downloads a new version and writes it into the other slot; it starts as a trial, and a power cycle brings the previous one back until you keep it.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+          <h3>Stays up</h3>
+          <p>Hardware watchdog, compressed swap, a flight recorder of the last minutes before Klipper stops.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></div>
+          <h3>Open source</h3>
+          <p>Built with Yocto from published sources; you can build the exact same image yourself.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen">
+    <div class="wrap">
+      <h2>The screen</h2>
+      <p class="sub">datel-ui, Datel OS's own touch screen: the print one touch away, files with thumbnails, control, guided filament loading, calibration and settings.</p>
+      <div class="shots">
+        <figure><img src="screenshots/home-printing.png" alt="Home while printing" loading="lazy" width="800" height="480"><figcaption>Home while printing</figcaption></figure>
+        <figure><img src="screenshots/home.png" alt="Home, ready to print" loading="lazy" width="800" height="480"><figcaption>Home, ready to print</figcaption></figure>
+        <figure><img src="screenshots/print.png" alt="Print: the files" loading="lazy" width="800" height="480"><figcaption>Print: the files</figcaption></figure>
+        <figure><img src="screenshots/control.png" alt="Control" loading="lazy" width="800" height="480"><figcaption>Control</figcaption></figure>
+        <figure><img src="screenshots/filament.png" alt="Filament" loading="lazy" width="800" height="480"><figcaption>Filament</figcaption></figure>
+        <figure><img src="screenshots/settings.png" alt="Settings" loading="lazy" width="800" height="480"><figcaption>Settings</figcaption></figure>
+        <figure><img src="screenshots/temperature.png" alt="Setting a temperature" loading="lazy" width="800" height="480"><figcaption>Setting a temperature</figcaption></figure>
+        <figure><img src="screenshots/setup.png" alt="First-start guide: the self-check" loading="lazy" width="800" height="480"><figcaption>First-start guide</figcaption></figure>
+        <figure><img src="screenshots/update.png" alt="System update" loading="lazy" width="800" height="480"><figcaption>System update</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <h2>Install</h2>
+      <p class="sub">Datel OS goes into the printer's second system slot. Stock stays in the first, so you can always go back.</p>
+
+      <div class="steps">
+        <div class="step">
+          <h3>Download the package</h3>
+          <p>Get <code>datel-os-v1.3.0.ota.img</code> from the <a href="https://github.com/datel-os/datel-os/releases/latest">latest release</a>.</p>
+        </div>
+        <div class="step">
+          <h3>Copy it to the printer</h3>
+          <p>Under the name the stock updater expects; version <code>1.3.0</code> becomes <code>V9.1.3.0</code>.</p>
+          <pre>scp datel-os-v1.3.0.ota.img root@&lt;printer-ip&gt;:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.3.0.img</pre>
+        </div>
+        <div class="step">
+          <h3>Let the stock updater write it</h3>
+          <pre>ssh root@&lt;printer-ip&gt; /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.3.0.img</pre>
+        </div>
+        <div class="step">
+          <h3>Power the printer off and on</h3>
+          <p>Datel OS starts as a trial. Open <code>http://&lt;printer-ip&gt;/</code>. If Klipper says the MCU is shut down, run <code>FIRMWARE_RESTART</code> once.</p>
+        </div>
+        <div class="step">
+          <h3>Keep it</h3>
+          <p>The screen asks whether to keep Datel OS (or type <code>SLOT_KEEP</code> in Mainsail's console). Until you do, a power cycle returns to stock.</p>
+        </div>
+      </div>
+
+      <div class="notes">
+        <div class="note">
+          <h3>You need</h3>
+          <ul>
+            <li>A Creality K1 with mainboard CR4CU220812S11 or S12, stock firmware 1.3.x</li>
+            <li>Root access over SSH (Creality's rooting guide gives the password)</li>
+            <li>A backup of the stock eMMC — <a href="https://github.com/datel-os/datel-os/blob/main/docs/INSTALL.md#back-up-the-emmc">how</a></li>
+          </ul>
+        </div>
+        <div class="note warn">
+          <h3>Good to know</h3>
+          <ul>
+            <li>Tested on one printer so far</li>
+            <li>The screen works with the panel the reference printer has (<code>lcm_id=3</code>); on another it stays dark, Mainsail works</li>
+            <li>All details: <a href="https://github.com/datel-os/datel-os/blob/main/docs/LIMITATIONS.md">limitations</a>, <a href="https://github.com/datel-os/datel-os/blob/main/docs/INSTALL.md">full install guide</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>Datel OS · not affiliated with Creality · our code is MIT, the image's components keep their own <a href="https://github.com/datel-os/datel-os/blob/main/docs/LICENSES.md">licenses</a></div>
+    <nav>
+      <a href="https://github.com/datel-os/datel-os/releases">Releases</a>
+      <a href="https://github.com/datel-os/datel-os/blob/main/docs/README.md">Documentation</a>
+      <a href="https://github.com/datel-os/k1-linux">Kernel</a>
+      <a href="https://github.com/datel-os/datel-os">GitHub</a>
+    </nav>
+  </div>
+</footer>
+
+</body>
+</html>
