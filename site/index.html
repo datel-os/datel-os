@@ -184,7 +184,7 @@
           <a class="btn primary" href="https://github.com/datel-os/datel-os/releases/latest">Download</a>
           <a class="btn" href="#install">How to install</a>
         </div>
-        <div class="meta">Latest: <b>1.1.0</b> · Linux 6.18 · MIT and GPL</div>
+        <div class="meta">Latest: <b>1.2.0</b> · Linux 6.18 · MIT and GPL</div>
       </div>
       <svg class="hero-logo" viewBox="0 0 64 64" role="img" aria-label="Datel OS logo: a woodpecker"><path d="M30 6c-6 0-9 3-9 3l3 9c-2 4-2 9 0 13 3 7 9 12 12 19h6c-3-8-1-14 2-20 2-4 2-10-1-15h-3c-1-4-4-9-10-9z" fill="#1c1c1c"/>
   <path d="M21 9c3-4 10-5 14-1 2 2 2 5 0 7-4-1-9-1-12 1z" fill="#d7263d"/>
@@ -233,7 +233,7 @@
         <div class="card">
           <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 4v6h6"/><path d="M3.5 15a9 9 0 1 0 2.1-9.4L1 10"/></svg></div>
           <h3>Safe updates</h3>
-          <p>Two system slots. A new version starts as a trial; a power cycle brings the previous one back until you keep it.</p>
+          <p>Two system slots. Settings &gt; System update on the screen downloads a new version and writes it into the other slot; it starts as a trial, and a power cycle brings the previous one back until you keep it.</p>
         </div>
         <div class="card">
           <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
@@ -272,16 +272,16 @@
       <div class="steps">
         <div class="step">
           <h3>Download the package</h3>
-          <p>Get <code>datel-os-v1.1.0.ota.img</code> from the <a href="https://github.com/datel-os/datel-os/releases/latest">latest release</a>.</p>
+          <p>Get <code>datel-os-v1.2.0.ota.img</code> from the <a href="https://github.com/datel-os/datel-os/releases/latest">latest release</a>.</p>
         </div>
         <div class="step">
           <h3>Copy it to the printer</h3>
-          <p>Under the name the stock updater expects; version <code>1.1.0</code> becomes <code>V9.1.1.0</code>.</p>
-          <pre>scp datel-os-v1.1.0.ota.img root@&lt;printer-ip&gt;:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.1.0.img</pre>
+          <p>Under the name the stock updater expects; version <code>1.2.0</code> becomes <code>V9.1.2.0</code>.</p>
+          <pre>scp datel-os-v1.2.0.ota.img root@&lt;printer-ip&gt;:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.2.0.img</pre>
         </div>
         <div class="step">
           <h3>Let the stock updater write it</h3>
-          <pre>ssh root@&lt;printer-ip&gt; /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.1.0.img</pre>
+          <pre>ssh root@&lt;printer-ip&gt; /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.2.0.img</pre>
         </div>
         <div class="step">
           <h3>Power the printer off and on</h3>
