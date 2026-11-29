@@ -20,6 +20,25 @@ Website: **[datel-os.github.io/datel-os](https://datel-os.github.io/datel-os/)**
 - **Beeps.** The board's buzzer sounds when a print finishes or fails, and `M300` and `BEEP` work in macros.
 - **Stays up.** Hardware watchdog, compressed swap, a flight recorder of the last minutes before Klipper stops, the journal kept across a reboot.
 
+## The screen
+
+datel-ui on the K1's 800×480 panel:
+
+<table>
+<tr>
+<td><img src="site/screenshots/home-printing.png" width="400" alt="Home while printing"><br>Home while printing</td>
+<td><img src="site/screenshots/home.png" width="400" alt="Home, ready to print"><br>Home, ready to print</td>
+</tr>
+<tr>
+<td><img src="site/screenshots/print.png" width="400" alt="Print: the files"><br>Print: the files</td>
+<td><img src="site/screenshots/control.png" width="400" alt="Control"><br>Control</td>
+</tr>
+<tr>
+<td><img src="site/screenshots/filament.png" width="400" alt="Filament"><br>Filament</td>
+<td><img src="site/screenshots/settings.png" width="400" alt="Settings"><br>Settings</td>
+</tr>
+</table>
+
 ## Before you install
 
 - A Creality K1 with mainboard CR4CU220812S11 or S12 on stock firmware 1.3.x, and root access over SSH (Creality's rooting guide gives the password).
@@ -30,17 +49,17 @@ Website: **[datel-os.github.io/datel-os](https://datel-os.github.io/datel-os/)**
 
 Datel OS goes into the second system slot; stock stays in the first.
 
-1. Download `datel-os-v1.0.1.ota.img` from the [latest release](https://github.com/datel-os/datel-os/releases/latest).
-2. Copy it to the printer under the name the stock updater expects (version `1.0.1` becomes `V9.1.0.1`):
+1. Download `datel-os-v1.1.0.ota.img` from the [latest release](https://github.com/datel-os/datel-os/releases/latest).
+2. Copy it to the printer under the name the stock updater expects (version `1.1.0` becomes `V9.1.1.0`):
 
    ```bash
-   scp datel-os-v1.0.1.ota.img root@<printer-ip>:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.0.1.img
+   scp datel-os-v1.1.0.ota.img root@<printer-ip>:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.1.0.img
    ```
 
 3. Let the stock updater write it:
 
    ```bash
-   ssh root@<printer-ip> /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.0.1.img
+   ssh root@<printer-ip> /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.1.0.img
    ```
 
 4. Power the printer off and on. Datel OS starts as a trial. Open `http://<printer-ip>/`; if Klipper reports that the MCU is shut down, run `FIRMWARE_RESTART` once.

@@ -40,3 +40,12 @@ Version 1.0.1 is 1.0.0 with the start of the system on the screen:
 * The README says what Datel OS is, what it does and how to install it; the rest moved into `docs/`. The website is at <https://datel-os.github.io/datel-os/>.
 
 What ran before this release, on 28 November 2026: the image of these sources, the version number and the documentation apart, in both slots of the reference printer: a trial boot with the bootloader's watchdog at 30 s, the 23 release checks passed, and kept. On the screen: the boot logo, the kernel's messages under the birds, then GuppyScreen without a cursor. **No print has run with the screen on.**
+
+## 1.1.0
+
+Version 1.1.0 is 1.0.1 with Datel OS's own touch screen and the board's buzzer:
+* **datel-ui in place of GuppyScreen.** The screen is now Datel OS's own (datel-os/k1-datel-ui, Zig on LVGL 9.3): the print in progress one touch away, files with thumbnails, control, guided filament loading, calibration, Wi-Fi and settings. Its source comes with every release, as zklippy's does.
+* **The buzzer.** The board's piezo buzzer on PC20 (k1-linux pull request 37) sounds when a print finishes or fails; `M300`, `BEEP` and `BUZZER_*` work in macros, `k1os-beep` over SSH ([docs/BUZZER.md](BUZZER.md)). A printer configured by an earlier version needs one include line for the macros.
+* The release runner fetches each private repository with its own read-only key.
+
+What ran before this release, on 28 and 29 November 2026: the image of these sources, the version number apart, in the second slot of the reference printer: a trial boot with the bootloader's watchdog at 30 s, the 23 release checks passed, datel-ui up on the panel with no restart, and kept; the buzzer heard through `k1os-beep`, `M300` and Moonraker. datel-ui was clicked through on the printer (every page of Settings, Print with 64 files, Control); three faults found that way are fixed in it (a crash opening Print, wrong colours, a crash with more files than thumbnail slots). **No print has run with the screen on.**

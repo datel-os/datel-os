@@ -127,6 +127,13 @@
   .note li { margin: 4px 0; }
   .note.warn { border-color: rgba(242, 183, 5, .35); }
 
+  .shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .shots figure { margin: 0; }
+  .shots img { width: 100%; height: auto; display: block; border-radius: 12px; border: 1px solid var(--line); }
+  .shots figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; }
+  @media (max-width: 860px) { .shots { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 560px) { .shots { grid-template-columns: 1fr; } }
+
   footer { border-top: 1px solid var(--line); padding: 36px 0 48px; color: var(--muted); font-size: 14px; }
   footer .wrap { display: flex; flex-wrap: wrap; gap: 14px 28px; justify-content: space-between; align-items: center; }
   footer nav a { margin: 0 18px 0 0; }
@@ -159,6 +166,7 @@
   <path d="M27 31c2 3 5 6 7 10 2-2 2-6 1-9z" fill="#ffffff" opacity=".9"/></svg> Datel OS</a>
     <nav>
       <a href="#features">Features</a>
+      <a href="#screen">Screen</a>
       <a href="#install">Install</a>
       <a class="gh" href="https://github.com/datel-os/datel-os">GitHub</a>
     </nav>
@@ -176,7 +184,7 @@
           <a class="btn primary" href="https://github.com/datel-os/datel-os/releases/latest">Download</a>
           <a class="btn" href="#install">How to install</a>
         </div>
-        <div class="meta">Latest: <b>1.0.1</b> · Linux 6.18 · MIT and GPL</div>
+        <div class="meta">Latest: <b>1.1.0</b> · Linux 6.18 · MIT and GPL</div>
       </div>
       <svg class="hero-logo" viewBox="0 0 64 64" role="img" aria-label="Datel OS logo: a woodpecker"><path d="M30 6c-6 0-9 3-9 3l3 9c-2 4-2 9 0 13 3 7 9 12 12 19h6c-3-8-1-14 2-20 2-4 2-10-1-15h-3c-1-4-4-9-10-9z" fill="#1c1c1c"/>
   <path d="M21 9c3-4 10-5 14-1 2 2 2 5 0 7-4-1-9-1-12 1z" fill="#d7263d"/>
@@ -241,6 +249,21 @@
     </div>
   </section>
 
+  <section id="screen">
+    <div class="wrap">
+      <h2>The screen</h2>
+      <p class="sub">datel-ui, Datel OS's own touch screen: the print one touch away, files with thumbnails, control, guided filament loading, calibration and settings.</p>
+      <div class="shots">
+        <figure><img src="screenshots/home-printing.png" alt="Home while printing" loading="lazy" width="800" height="480"><figcaption>Home while printing</figcaption></figure>
+        <figure><img src="screenshots/home.png" alt="Home, ready to print" loading="lazy" width="800" height="480"><figcaption>Home, ready to print</figcaption></figure>
+        <figure><img src="screenshots/print.png" alt="Print: the files" loading="lazy" width="800" height="480"><figcaption>Print: the files</figcaption></figure>
+        <figure><img src="screenshots/control.png" alt="Control" loading="lazy" width="800" height="480"><figcaption>Control</figcaption></figure>
+        <figure><img src="screenshots/filament.png" alt="Filament" loading="lazy" width="800" height="480"><figcaption>Filament</figcaption></figure>
+        <figure><img src="screenshots/settings.png" alt="Settings" loading="lazy" width="800" height="480"><figcaption>Settings</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
   <section id="install">
     <div class="wrap">
       <h2>Install</h2>
@@ -249,16 +272,16 @@
       <div class="steps">
         <div class="step">
           <h3>Download the package</h3>
-          <p>Get <code>datel-os-v1.0.1.ota.img</code> from the <a href="https://github.com/datel-os/datel-os/releases/latest">latest release</a>.</p>
+          <p>Get <code>datel-os-v1.1.0.ota.img</code> from the <a href="https://github.com/datel-os/datel-os/releases/latest">latest release</a>.</p>
         </div>
         <div class="step">
           <h3>Copy it to the printer</h3>
-          <p>Under the name the stock updater expects; version <code>1.0.1</code> becomes <code>V9.1.0.1</code>.</p>
-          <pre>scp datel-os-v1.0.1.ota.img root@&lt;printer-ip&gt;:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.0.1.img</pre>
+          <p>Under the name the stock updater expects; version <code>1.1.0</code> becomes <code>V9.1.1.0</code>.</p>
+          <pre>scp datel-os-v1.1.0.ota.img root@&lt;printer-ip&gt;:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.1.0.img</pre>
         </div>
         <div class="step">
           <h3>Let the stock updater write it</h3>
-          <pre>ssh root@&lt;printer-ip&gt; /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.0.1.img</pre>
+          <pre>ssh root@&lt;printer-ip&gt; /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.1.0.img</pre>
         </div>
         <div class="step">
           <h3>Power the printer off and on</h3>
