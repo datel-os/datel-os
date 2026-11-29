@@ -18,6 +18,8 @@ const part_bytes = 768 * 1024;
 const linger_ms = 60_000;
 /// frames to let pass after opening, while the camera finds its exposure
 const warmup_frames = 4;
+/// broken frames only, for this long: the camera is opened again
+const broken_reopen_ms = 3000;
 const boundary = "boundarydonotcross";
 
 // ---- k1os-stream.h ----
@@ -261,6 +263,53 @@ fn flushAll() void {
     }
 }
 
+// ---- broken frames ----
+//
+// On 29 Nov 2026 the K1's camera sent 4-byte frames (03 11 00 3f) instead of
+// pictures for the last 17 minutes of a print, and every snapshot of the
+// timelapse in that time was one of them. A frame is passed on only when it
+// is a whole JPEG; when nothing but broken frames come for a few seconds,
+// the camera is opened again.
+
+/// A whole JPEG: the start marker FF D8 and, the padding zeros cut off
+/// before, the end marker FF D9
+pub fn isJpeg(data: []const u8) bool {
+    return data.len >= 4 and data[0] == 0xff and data[1] == 0xd8 and
+        data[data.len - 2] == 0xff and data[data.len - 1] == 0xd9;
+}
+
+/// The broken frames of the time the camera is open: they are logged once
+/// when they start, with the first one's size and first bytes, and counted
+/// when good frames come again
+const Broken = struct {
+    count: u32 = 0,
+    /// when the last good frame came (or the camera was opened)
+    good_ms: i64 = 0,
+
+    fn reset(b: *Broken, now: i64) void {
+        b.* = .{ .good_ms = now };
+    }
+
+    /// A good frame: logs how many broken ones were left out before it
+    fn good(b: *Broken, now: i64) void {
+        if (b.count > 0) _ = dprintf(2, "k1os-camera: pictures again after %u broken frames\n", b.count);
+        b.count = 0;
+        b.good_ms = now;
+    }
+
+    /// A broken frame; true when it is time to open the camera again
+    fn broken(b: *Broken, data: []const u8, now: i64) bool {
+        if (b.count == 0) {
+            var bytes: [4]u8 = @splat(0);
+            const n = @min(data.len, 4);
+            @memcpy(bytes[0..n], data[0..n]);
+            _ = dprintf(2, "k1os-camera: broken frame (%u bytes: %02x %02x %02x %02x), not passed on\n", @as(c_uint, @intCast(@min(data.len, std.math.maxInt(c_uint)))), @as(c_uint, bytes[0]), @as(c_uint, bytes[1]), @as(c_uint, bytes[2]), @as(c_uint, bytes[3]));
+        }
+        b.count +%= 1;
+        return now - b.good_ms >= broken_reopen_ms;
+    }
+};
+
 // ---- the camera thread ----
 
 fn needed() bool {
@@ -276,6 +325,7 @@ pub fn status() Status {
 
 pub fn task(_: ?*anyopaque) callconv(.c) ?*anyopaque {
     var camera: ?*Camera = null;
+    var bad: Broken = .{};
     while (true) {
         if (!needed()) {
             if (camera) |cam| {
@@ -303,6 +353,7 @@ pub fn task(_: ?*anyopaque) callconv(.c) ?*anyopaque {
             mjpeg_interval_ms = if (wanted.mjpeg_fps == 0 or wanted.mjpeg_fps >= wanted.fps) 0 else @divTrunc(1000, @as(i64, wanted.mjpeg_fps));
             camera = cam;
             is_open.store(true, .seq_cst);
+            bad.reset(nowMs());
             break :opened cam.?;
         };
 
@@ -325,7 +376,24 @@ pub fn task(_: ?*anyopaque) callconv(.c) ?*anyopaque {
         }
         // the camera pads its frames with zeros behind the end marker
         while (got > 0 and len > 2 and data[len - 1] == 0) len -= 1;
-        if (got > 0 and len <= frame_bytes) {
+        if (got > 0 and !isJpeg(data[0..len])) {
+            if (bad.broken(data[0..len], nowMs())) {
+                // broken frames only: start the camera over
+                k1os_camera_close(cam);
+                camera = null;
+                is_open.store(false, .seq_cst);
+                frame_mutex.lock();
+                frame_seq = 0;
+                frame_len = 0;
+                frame_mutex.unlock();
+                _ = dprintf(2, "k1os-camera: %u broken frames and no picture for %d s, opening the camera again\n", bad.count, @as(c_int, broken_reopen_ms / 1000));
+                bad.count = 0;
+                _ = usleep(500_000);
+                continue;
+            }
+            flushAll();
+        } else if (got > 0 and len <= frame_bytes) {
+            bad.good(nowMs());
             frame_mutex.lock();
             @memcpy(frame[0..len], data[0..len]);
             frame_len = len;
@@ -342,6 +410,29 @@ pub fn task(_: ?*anyopaque) callconv(.c) ?*anyopaque {
             distribute(frame[0..len]);
         } else flushAll();
     }
+}
+
+test "whole JPEGs only" {
+    try std.testing.expect(isJpeg(&.{ 0xff, 0xd8, 0x00, 0x11, 0xff, 0xd9 }));
+    // the frame of 29 Nov 2026
+    try std.testing.expect(!isJpeg(&.{ 0x03, 0x11, 0x00, 0x3f }));
+    // cut off before its end
+    try std.testing.expect(!isJpeg(&.{ 0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10 }));
+    try std.testing.expect(!isJpeg(&.{ 0xff, 0xd8 }));
+    try std.testing.expect(!isJpeg(&.{}));
+}
+
+test "broken frames: reopened after a while, counted until a good one" {
+    var b: Broken = .{};
+    b.reset(1000);
+    const junk = [_]u8{ 0x03, 0x11, 0x00, 0x3f };
+    try std.testing.expect(!b.broken(&junk, 1100));
+    try std.testing.expect(!b.broken(&junk, 3999));
+    try std.testing.expect(b.broken(&junk, 4000));
+    try std.testing.expectEqual(@as(u32, 3), b.count);
+    b.good(4100);
+    try std.testing.expectEqual(@as(u32, 0), b.count);
+    try std.testing.expect(!b.broken(&junk, 5000));
 }
 
 test "an MJPEG client limited to 15 frames takes every second of 30" {
