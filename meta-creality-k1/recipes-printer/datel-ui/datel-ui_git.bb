@@ -23,7 +23,7 @@ SRC_URI[lvgl.sha256sum] = "4933becfd3603b29158a5d04138139582836ef2bc17beb6c39dcc
 # main of datel-os/k1-datel-ui: the fixes found on the K1 itself (structs by
 # value through C, the thumbnail cache, the console) and the README's
 # screenshots
-SRCREV_ui = "5281c3845dea47271d1ed4dea4bf132a75fda1ff"
+SRCREV_ui = "e49a1ae550cdb3ba4382004f481e0d1a5c25bfe1"
 SRCREV_FORMAT = "ui"
 PV = "0.5+git${SRCPV}"
 S = "${WORKDIR}/git"
