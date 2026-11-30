@@ -29,6 +29,17 @@ for f in /etc/k1os/moonraker.d/*.conf; do
     fi
 done
 
+# Timelapse frames moved out of the watched output folder (Datel OS up to
+# 1.3.0 kept them in timelapse/frames/): every frame there was a file list
+# event for Moonraker.
+M=$D/printer_data/config/moonraker.conf
+if grep -q '^frame_path: */usr/data/k1os/timelapse/frames/\?$' $M; then
+    sed -i 's|^frame_path: */usr/data/k1os/timelapse/frames/\?$|frame_path: /usr/data/k1os/timelapse-frames/|' $M
+    rm -f $D/timelapse/frames/frame*.jpg
+    rmdir $D/timelapse/frames 2>/dev/null || true
+    echo "k1os: timelapse frames moved to $D/timelapse-frames"
+fi
+
 # Print files are shared with the stock slot.
 if [ -d /usr/data/printer_data/gcodes ] && [ ! -L $D/printer_data/gcodes ] && [ -z "$(ls -A $D/printer_data/gcodes)" ]; then
     rmdir $D/printer_data/gcodes && ln -s /usr/data/printer_data/gcodes $D/printer_data/gcodes
