@@ -1,0 +1,21 @@
+[Unit]
+Description=Prometheus metrics of the printer and the system (k1os-metrics on port 9101)
+After=network.target
+# Off until someone turns it on (k1os-metrics-switch on, from the touch
+# screen or METRICS_ON in Mainsail); the choice is kept in /usr/data.
+ConditionPathExists=/usr/data/k1os/metrics.enabled
+
+[Service]
+Type=simple
+# On every interface, for a Prometheus elsewhere on the network. Each scrape
+# connects to zklippy's API socket once and asks for a few attributes.
+ExecStart=/usr/bin/k1os-metrics --port 9101 --api /tmp/klippy_uds
+Restart=always
+RestartSec=5
+Nice=10
+# Out of memory, the metrics go before anything else.
+OOMScoreAdjust=500
+MemoryMax=16M
+
+[Install]
+WantedBy=multi-user.target
