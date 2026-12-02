@@ -43,6 +43,9 @@ IMAGE_INSTALL += "k1os-stream"
 IMAGE_INSTALL += "htop"
 # On-board buzzer: k1os-beep CLI, Moonraker k1os_buzzer component and M300/BEEP macros.
 IMAGE_INSTALL += "k1os-buzzer"
+# Prometheus metrics (printer, MCUs, system) on port 9101, off until turned
+# on from the touch screen or Mainsail.
+IMAGE_INSTALL += "k1os-metrics"
 
 IMAGE_ROOTFS_EXTRA_SPACE = "0"
 

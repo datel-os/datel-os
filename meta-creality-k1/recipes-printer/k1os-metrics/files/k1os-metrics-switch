@@ -1,0 +1,33 @@
+#!/bin/sh
+# Turns k1os-metrics (Prometheus metrics on port 9101) on or off, for the
+# touch screen and Mainsail (Moonraker's k1os_metrics component) and SSH.
+#
+#   k1os-metrics-switch on|off|status
+#
+# The choice is a file in /usr/data, so it holds across reboots and across
+# the two system slots; the service starts only while the file is there
+# (ConditionPathExists). Off unless someone turns it on.
+FLAG=${K1OS_METRICS_FLAG:-/usr/data/k1os/metrics.enabled}
+SYSTEMCTL=${K1OS_SYSTEMCTL:-systemctl}
+UNIT=k1os-metrics.service
+PORT=9101
+
+case "$1" in
+on)
+    mkdir -p "${FLAG%/*}" && : > "$FLAG" || exit 1
+    $SYSTEMCTL start $UNIT || exit 1
+    ;;
+off)
+    rm -f "$FLAG" || exit 1
+    $SYSTEMCTL stop $UNIT || exit 1
+    ;;
+status) ;;
+*)
+    echo "usage: k1os-metrics-switch on|off|status" >&2
+    exit 2
+    ;;
+esac
+[ -e "$FLAG" ] && enabled=yes || enabled=no
+echo "enabled: $enabled"
+echo "active: $($SYSTEMCTL is-active $UNIT 2>/dev/null)"
+echo "port: $PORT"
