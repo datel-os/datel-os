@@ -1,5 +1,5 @@
 SUMMARY = "Moonraker: API web server for Klipper"
-DESCRIPTION = "Upstream master, October 2026. Older Moonraker (v0.8.0, January 2024) \
+DESCRIPTION = "Upstream master, December 2026. Older Moonraker (v0.8.0, January 2024) \
 was the version the K1 community ran with Creality's Klipper; the current one \
 stores its database in SQLite and migrates an existing LMDB database itself."
 HOMEPAGE = "https://github.com/Arksine/moonraker"
@@ -12,7 +12,7 @@ SRC_URI = "git://github.com/Arksine/moonraker.git;protocol=https;branch=master \
            file://0001-file_manager-build-file-listings-off-the-event-loop.patch \
            file://0002-machine-poll-service-states-every-10-s.patch \
           "
-SRCREV = "b559b9a81161f958a43c2f527b6ad96f73310d5d"
+SRCREV = "73e8d797660c157ba5740820bef4238c5537e731"
 PV = "0.11.0+git${SRCPV}"
 S = "${WORKDIR}/git"
 
