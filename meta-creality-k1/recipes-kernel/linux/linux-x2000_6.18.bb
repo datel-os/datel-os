@@ -20,8 +20,8 @@ inherit kernel
 # survives the kernel's start (docs/BOOTLOADER.md), pull request 31 (an oops is a panic, no uevent helper), pull request 30,
 # which sets the CPU to 912 MHz, the X2000 on upstream's Ingenic platform
 # (pull requests 26 to 28) and the README of pull request 29.
-SRC_URI = "git://github.com/datel-os/k1-linux.git;protocol=https;branch=test/linux-6.18.66"
-SRCREV = "168b870849e6f1c5f764c168511a7057577b7bb7"
+SRC_URI = "git://github.com/datel-os/k1-linux.git;protocol=https;branch=main"
+SRCREV = "b1e5ab2bd18c37e7019d0ff35ebd64eccb93d5d0"
 S = "${WORKDIR}/git"
 
 LINUX_VERSION = "6.18.66"
