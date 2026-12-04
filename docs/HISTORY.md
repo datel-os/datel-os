@@ -67,3 +67,14 @@ Version 1.3.0 is 1.2.0 with a first-start guide, the input shaper calibration on
 * **Camera:** only whole JPEG pictures are passed on; when the camera sends nothing but broken frames for 3 s it is opened again. A print's timelapse lost its last third to such frames on 29 November 2026.
 
 What ran before this release, on 29 and 30 November 2026: the guide's self-check with this zklippy (bed mesh, SHAPER_CALIBRATE: X 2hump_ei 46.6 Hz and Y zv 53.4 Hz, quick PID of nozzle and bed, all saved), a 3 h 39 min print on it, the camera change and the screen's new parts on the printer from a bind mount. Then the image of these sources in slot 2: a trial boot with the bootloader's watchdog at 30 s, the start-up screen, the 23 release checks passed, the keep question; it was not kept and the printer went back to 1.2.0, to take 1.3.0 from the screen's System update. **No print has run with the new PID values beyond that one**, and the camera's broken frames were not reproduced.
+
+## 1.4.0
+
+Version 1.4.0 is 1.3.0 with current software underneath and metrics:
+* **Linux 6.18.66**, kernel.org's latest stable 6.18 (from 6.18.63), with the fix to the X2000's MMC driver among its changes.
+* **Yocto scarthgap brought up to date and pinned:** poky 5.0.22 and meta-openembedded at scarthgap's head of 4 December 2026, 69 CVE fixes and tzdata 2026f. The layers are now pinned to a commit, so every build tree builds the same ones; before, each kept the scarthgap of its first clone.
+* **Moonraker, Kalico and the screen** at their latest: Moonraker's PrusaSlicer metadata fixes, Kalico's stepcompress fixes (the fallback host), datel-ui re-listing the G-code folder only for its own changes.
+* **Prometheus metrics**, off by default: Settings on the screen or Mainsail switch on `k1os-metrics` on port 9101, the printer from zklippy and the system from /proc.
+* **Timelapse frames** outside Moonraker's watched folder: deleting the last print's frames at a print's start no longer stalls Moonraker during homing.
+
+What ran before this release, on 4 December 2026: the image of these sources in slot 1 as a trial: the 23 release checks passed (kernel 6.18.66 untainted, Klipper ready with all three MCUs, clean klippy.log, camera, Mainsail), then back to the kept 1.3.0. The MCU firmware is unchanged. **No print has run on it.**

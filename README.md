@@ -20,6 +20,7 @@ Website: **[datel-os.github.io/datel-os](https://datel-os.github.io/datel-os/)**
 - **Safe updates.** Two system slots: a new version starts as a trial, and a power cycle brings the previous one back until you keep it (on the screen, or `SLOT_KEEP` in Mainsail's console).
 - **Updates from the screen.** Settings > System update downloads the latest release, checks it and writes it into the other slot; restart, and keep it once it runs.
 - **Beeps.** The board's buzzer sounds when a print finishes or fails, and `M300` and `BEEP` work in macros.
+- **Prometheus metrics**, off by default: one switch on the screen or in Mainsail, and port 9101 serves the printer (temperatures, MCU load, step lead, print progress) and the system.
 - **Stays up.** Hardware watchdog, compressed swap, a flight recorder of the last minutes before Klipper stops, the journal kept across a reboot.
 
 ## The screen
@@ -59,17 +60,17 @@ datel-ui on the K1's 800×480 panel:
 
 Datel OS goes into the second system slot; stock stays in the first.
 
-1. Download `datel-os-v1.3.0.ota.img` from the [latest release](https://github.com/datel-os/datel-os/releases/latest).
-2. Copy it to the printer under the name the stock updater expects (version `1.3.0` becomes `V9.1.3.0`):
+1. Download `datel-os-v1.4.0.ota.img` from the [latest release](https://github.com/datel-os/datel-os/releases/latest).
+2. Copy it to the printer under the name the stock updater expects (version `1.4.0` becomes `V9.1.4.0`):
 
    ```bash
-   scp datel-os-v1.3.0.ota.img root@<printer-ip>:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.3.0.img
+   scp datel-os-v1.4.0.ota.img root@<printer-ip>:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.4.0.img
    ```
 
 3. Let the stock updater write it:
 
    ```bash
-   ssh root@<printer-ip> /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.3.0.img
+   ssh root@<printer-ip> /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.4.0.img
    ```
 
 4. Power the printer off and on. Datel OS starts as a trial. Open `http://<printer-ip>/`; if Klipper reports that the MCU is shut down, run `FIRMWARE_RESTART` once.
