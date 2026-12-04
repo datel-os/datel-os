@@ -11,7 +11,8 @@ inherit kernel
 
 # main of datel-os/k1-linux. Everything reaches that branch through pull requests,
 # and each of them says what it was checked with on the printer; the commit
-# here is the one of pull request 37, the on-board GPIO buzzer on PC20 via
+# here is the one of pull request 38, kernel.org's stable 6.18.66. Below it
+# are pull request 37, the on-board GPIO buzzer on PC20 via
 # gpio-leds (hardware/buzzer.md). Below it are pull request 35, the kernel's
 # messages and the Datel OS logo on the panel's console, pull request 34, the display
 # controller, the K1's panel, its backlight and the touch controller
@@ -19,11 +20,11 @@ inherit kernel
 # survives the kernel's start (docs/BOOTLOADER.md), pull request 31 (an oops is a panic, no uevent helper), pull request 30,
 # which sets the CPU to 912 MHz, the X2000 on upstream's Ingenic platform
 # (pull requests 26 to 28) and the README of pull request 29.
-SRC_URI = "git://github.com/datel-os/k1-linux.git;protocol=https;branch=main"
-SRCREV = "4660679d869f0e52706e2c8336e71b7b0869df5e"
+SRC_URI = "git://github.com/datel-os/k1-linux.git;protocol=https;branch=test/linux-6.18.66"
+SRCREV = "168b870849e6f1c5f764c168511a7057577b7bb7"
 S = "${WORKDIR}/git"
 
-LINUX_VERSION = "6.18.63"
+LINUX_VERSION = "6.18.66"
 PV = "${LINUX_VERSION}+git${SRCPV}"
 
 COMPATIBLE_MACHINE = "creality-k1"

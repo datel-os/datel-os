@@ -14,7 +14,7 @@ SRC_URI = "git://github.com/pellcorp/kalico.git;protocol=https;branch=nov2026 \
            file://0001-plan-4-s-and-send-steps-3-s-ahead.patch \
            file://0002-load_cell-measure-only-while-the-samples-are-used.patch \
            file://0003-serialhdl-discard-what-arrived-before-the-session.patch"
-SRCREV = "7095e20918e5290c6aa754dbc9d6513c8959db14"
+SRCREV = "e907be1bf7d126658f1e2fa5c39ed971551d82e2"
 PV = "nov2026+git${SRCPV}"
 S = "${WORKDIR}/git"
 

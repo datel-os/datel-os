@@ -21,9 +21,10 @@ SRC_URI = "git://git@github.com/datel-os/k1-datel-ui.git;protocol=ssh;branch=mai
           "
 SRC_URI[lvgl.sha256sum] = "4933becfd3603b29158a5d04138139582836ef2bc17beb6c39dccda9cb0d32e7"
 # main of datel-os/k1-datel-ui: the fixes found on the K1 itself (structs by
-# value through C, the thumbnail cache, the console) and the README's
-# screenshots
-SRCREV_ui = "4ef6959843ca2219a01c6bc04d479d915d6fecd0"
+# value through C, the thumbnail cache, the console), the README's
+# screenshots, the G-code folder re-listed only for its own changes and the
+# switch for the Prometheus metrics export
+SRCREV_ui = "454c78a780a38a6498adeccdc193bd1d55506e78"
 SRCREV_FORMAT = "ui"
 PV = "0.5+git${SRCPV}"
 S = "${WORKDIR}/git"
