@@ -20,6 +20,7 @@ Website: **[datel-os.github.io/datel-os](https://datel-os.github.io/datel-os/)**
 - **Safe updates.** Two system slots: a new version starts as a trial, and a power cycle brings the previous one back until you keep it (on the screen, or `SLOT_KEEP` in Mainsail's console).
 - **Updates from the screen.** Settings > System update downloads the latest release, checks it and writes it into the other slot; restart, and keep it once it runs.
 - **Beeps.** The board's buzzer sounds when a print finishes or fails, and `M300` and `BEEP` work in macros.
+- **Phase correction** of the X and Y motors: `PHASE_CORRECTION_CALIBRATE` measures each motor's periodic microstep error with the toolhead's accelerometer (about 12 minutes), and from then on the timing of the steps cancels it: smoother walls, quieter motion. A port of [klipper-phase-correction](https://github.com/tetsu97/klipper-phase-correction).
 - **Prometheus metrics**, off by default: one switch on the screen or in Mainsail, and port 9101 serves the printer (temperatures, MCU load, step lead, print progress) and the system.
 - **Stays up.** Hardware watchdog, compressed swap, a flight recorder of the last minutes before Klipper stops, the journal kept across a reboot.
 

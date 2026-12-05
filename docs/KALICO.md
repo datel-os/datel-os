@@ -48,6 +48,8 @@ PRINTER=root@<ip> tools/shaper-fit.sh
 
 Write the result into the `SAVE_CONFIG` block.
 
+4. **Phase correction:** after the input shaper, with the printer idle: `G28`, then `PHASE_CORRECTION_CALIBRATE`. It moves X and Y one motor at a time at about ten speeds between 36 and 324 mm/s (motor speed) around the centre at Z10 and records the toolhead's accelerometer: about 12 minutes. It ends with a summary per motor ("in-run estimate -97 %": the measured error before and after) and saves `phase_correction/profile.json` next to `printer.cfg`; the correction is on from then on. `PHASE_CORRECTION_STATUS` shows the tables, `PHASE_CORRECTION_DISABLE` / `_ENABLE` switch them, `PHASE_CORRECTION_CLEAR` forgets them. A change of a driver's run current or microsteps turns it off until the next calibration. With the correction on, zklippy needs about twice the CPU in a print (about a quarter of one core on the K1).
+
 ## Fans
 
 | Name | Function |
