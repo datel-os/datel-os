@@ -78,3 +78,11 @@ Version 1.4.0 is 1.3.0 with current software underneath and metrics:
 * **Timelapse frames** outside Moonraker's watched folder: deleting the last print's frames at a print's start no longer stalls Moonraker during homing.
 
 What ran before this release, on 4 December 2026: the image of these sources in slot 1 as a trial: the 23 release checks passed (kernel 6.18.66 untainted, Klipper ready with all three MCUs, clean klippy.log, camera, Mainsail), then back to the kept 1.3.0. The MCU firmware is unchanged. **No print has run on it.**
+
+## 1.5.0
+
+Version 1.5.0 is 1.4.0 with phase correction:
+* **Phase correction of the X and Y motors** (zklippy's port of [klipper-phase-correction](https://github.com/tetsu97/klipper-phase-correction)): `PHASE_CORRECTION_CALIBRATE` measures each motor's periodic microstep error with the toolhead's accelerometer, about 12 minutes, and from then on the timing of the steps cancels it. Nothing changes until a printer is calibrated. A configuration from an older release gets the include by itself at the first start.
+* **The release build** compiles gcc and Python one at a time, so the build machine no longer runs out of memory.
+
+What ran before this release, on 5 December 2026, with this zklippy on 1.3.0 from a bind mount: the calibration of X and Y (in-run estimate X -97 %, 4.65 -> 0.13 um; Y -94 %, 3.30 -> 0.20 um; a first attempt ran the host out of memory and was fixed), then 57 minutes of a print with the correction on, without a stall, zklippy at about a quarter of one core; the print was cancelled from the screen. The image of these sources was built; **it has not booted before the release, and no print has run to its end with the correction.**
