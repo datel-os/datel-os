@@ -8,7 +8,7 @@ included for the load cell probe, bed mesh and shims.
 Every start it also brings the saved load cell tare up to the form the
 installed Kalico reads (one value per strain gauge).
 """
-import os, re, shutil, sys
+import glob, os, re, shutil, sys
 
 CFG = os.environ.get("K1OS_CONFIG_DIR", "/usr/data/k1os/printer_data/config")
 MARK = os.path.join(CFG, ".k1os-kalico")
@@ -157,9 +157,46 @@ def split_tare(path):
           "previous file in %s.single-tare" % (done[0], LOAD_CELL_CHANNELS, path))
 
 
+# Files under /usr/share/k1os that k1os_kalico.cfg includes and that a copy
+# made by an older image does not: each with the lines that go before it. The
+# names are wildcards: Klipper refuses a missing file by its plain name but not
+# a pattern that matches nothing, and the configuration is shared with the
+# other slot, which may hold an older release without the file.
+LATER_INCLUDES = (
+    ("/usr/share/k1os/phase_correction*.cfg",
+     "# Phase correction of the X/Y motors' microstep error (zklippy):\n"
+     "# PHASE_CORRECTION_CALIBRATE measures it with the toolhead's accelerometer,\n"
+     "# after that it is on.\n"),
+)
+
+
+def add_later_includes(path):
+    """Append to a converted k1os_kalico.cfg the includes it lacks. A name that
+    is there in any form, also commented out by hand, is left alone."""
+    if not os.path.exists(path):
+        return
+    text = open(path).read()
+    add = ""
+    for name, comment in LATER_INCLUDES:
+        if not glob.glob(name) or name in text:
+            continue
+        add += "\n# Added by kalico-config.\n" + comment + "[include %s]\n" % name
+    if not add:
+        return
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(text.rstrip("\n") + "\n" + add)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    print("k1os-kalico-config: %s now includes %s"
+          % (path, ", ".join(n for n, _ in LATER_INCLUDES if n in add)))
+
+
 def main():
     if os.path.exists(MARK):
         split_tare(os.path.join(CFG, "printer.cfg"))
+        add_later_includes(os.path.join(CFG, "k1os_kalico.cfg"))
         return 0
     if not os.path.exists(os.path.join(CFG, "printer.cfg")):
         print("k1os-kalico-config: no printer.cfg yet", file=sys.stderr)
