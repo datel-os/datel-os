@@ -12,8 +12,9 @@ LIC_FILES_CHKSUM = "file://COPYING;md5=1ebbd3e34237af26da5dc08a4e440464"
 # runs build.sh (it forwards the agent into the build container), with
 # GitHub's host keys pinned in files/github_known_hosts.
 SRC_URI = "git://git@github.com/datel-os/k1-zklippy.git;protocol=ssh;branch=main \
-           file://klipper.service"
-SRCREV = "f1d0fc274b98aeaa4334916351ff18426003a184"
+           file://klipper.service \
+           file://phase_correction.cfg"
+SRCREV = "afb29793b002b297fc48ae04a1d42ed0b7ef7718"
 PV = "0.1+git${SRCPV}"
 S = "${WORKDIR}/git"
 
@@ -49,9 +50,14 @@ do_install() {
     install -m 0755 ${B}/out/bin/zklippy ${D}${datadir}/klipper/zklippy
     ln -s ../share/klipper/zklippy ${D}${bindir}/zklippy
     install -m 0644 ${WORKDIR}/klipper.service ${D}${systemd_system_unitdir}/klipper.service
+    # [phase_correction], included by k1os_kalico.cfg through a wildcard: a
+    # Klipper host without the module (an older release in the other slot)
+    # does not see it
+    install -d ${D}${datadir}/k1os
+    install -m 0644 ${WORKDIR}/phase_correction.cfg ${D}${datadir}/k1os/phase_correction.cfg
 }
 
-FILES:${PN} += "${datadir}/klipper/zklippy ${systemd_system_unitdir}"
+FILES:${PN} += "${datadir}/klipper/zklippy ${systemd_system_unitdir} ${datadir}/k1os/phase_correction.cfg"
 # Zig links by itself and takes no LDFLAGS: the binary has the classic symbol
 # hash table, not GNU_HASH, which glibc reads as well. Zig has no prefix map
 # for its debug information, so zklippy-dbg (not in the image) names the build
