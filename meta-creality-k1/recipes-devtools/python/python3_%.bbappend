@@ -25,3 +25,6 @@ do_configure:prepend:class-target() {
     sed -i 's#\./python -m test\.regrtest --pgo .* || true#./python -m test.regrtest --pgo --timeout=1200 ${K1OS_PGO_TESTS} || true#' ${S}/Makefile.pre.in
     grep -q -- '--pgo --timeout=1200 ' ${S}/Makefile.pre.in || bbfatal "python3: the PGO task line in Makefile.pre.in was not found"
 }
+
+# One heavy compile at a time, see K1OS_HEAVY_COMPILE_LOCK in conf/distro/k1os.conf.
+do_compile[lockfiles] += "${K1OS_HEAVY_COMPILE_LOCK}"
