@@ -24,7 +24,7 @@ SRC_URI[lvgl.sha256sum] = "4933becfd3603b29158a5d04138139582836ef2bc17beb6c39dcc
 # value through C, the thumbnail cache, the console), the README's
 # screenshots, the G-code folder re-listed only for its own changes and the
 # switch for the Prometheus metrics export
-SRCREV_ui = "454c78a780a38a6498adeccdc193bd1d55506e78"
+SRCREV_ui = "c30f14c29c049dd2fe747a53f391a4b4668a5bbe"
 SRCREV_FORMAT = "ui"
 PV = "0.5+git${SRCPV}"
 S = "${WORKDIR}/git"
