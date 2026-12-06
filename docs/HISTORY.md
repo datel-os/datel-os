@@ -86,3 +86,12 @@ Version 1.5.0 is 1.4.0 with phase correction:
 * **The release build** compiles gcc and Python one at a time, so the build machine no longer runs out of memory.
 
 What ran before this release, on 5 December 2026, with this zklippy on 1.3.0 from a bind mount: the calibration of X and Y (in-run estimate X -97 %, 4.65 -> 0.13 um; Y -94 %, 3.30 -> 0.20 um; a first attempt ran the host out of memory and was fixed), then 57 minutes of a print with the correction on, without a stall, zklippy at about a quarter of one core; the print was cancelled from the screen. The image of these sources was built; **it has not booted before the release, and no print has run to its end with the correction.**
+
+## 1.6.0
+
+Version 1.6.0 is 1.5.0 with an easter egg and a lower first layer:
+* **Tones on the extruder motor** (zklippy's `[stepper_tone]`): the MCU switches the extruder driver's enable pin at the tone's frequency, so the motor sings without moving. API `stepper_tone/play` and G-code `STEPPER_TONE`; refused while a print runs; nothing runs unless the configuration has the section.
+* **Doom from Settings**: when Doom is on the printer (`/usr/data/k1os/doom/doom-tone`, not part of the image), Settings > Device starts it on the screen; the screen comes back however the game ends.
+* **Probe `z_offset` -0.16** (was -0.21): the first layer 0.05 mm lower. Only a new configuration gets it; an existing printer keeps its own value.
+
+What ran before this release, on 6 December 2026, from files under /usr/data on 1.5.0: tones, Doom's sound effects and level music on the extruder with the printer idle; the Doom row's start and the screen's return; the probe offset after a Klipper restart. The image of these sources was not built before the release. **No print has run with this zklippy.**
