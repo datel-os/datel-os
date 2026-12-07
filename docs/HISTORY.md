@@ -102,3 +102,12 @@ Version 1.6.1 is 1.6.0 with one fix:
 * **The extruder's driver stays off after a tone.** In 1.6.0 any tone (Doom, `STEPPER_TONE`) left the extruder driver enabled while Klipper reported the motor off: it held current at rest, heard as a faint hiss. The level between and after notes is now worked out under the pin's cycle of the moment.
 
 What ran before this release, on 7 December 2026, with this zklippy on 1.6.0 from a /run drop-in: tones with the extruder's driver off and on, the TMC2209's IOIN read after each (enn=1 and enn=0 as they should be; enn=0 in both before the fix), no shutdown. The image of these sources was not built before the release.
+
+## 1.6.2
+
+Version 1.6.2 is 1.6.1 with the same first layer on every print:
+* **Z from a probe tap.** `ACCURATE_HOME_Z` (and with it `ACCURATE_G28`) now ends with `PROBE SAMPLES=3 HOME=Z` at the bed's centre, as Kalico advises for load cells. The homing tap of `G28 Z` differed from the probe's taps by -0.15 to +0.18 mm from print to print, and the mesh's zero reference passed that difference on to the first layer.
+* **The mesh keeps its own heights** (no `zero_reference_position`), and the probe's `z_offset` is -0.01: the first layer at Z sits Z + 0.01 above the probed contact.
+* Only a new configuration gets it: a printer converted by an earlier version keeps its own `k1os_kalico.cfg`. Take the `[load_cell_probe]` `z_offset`, the `[bed_mesh]` section and the `ACCURATE_HOME_Z` macro from `/etc/k1os/k1os_kalico.cfg`.
+
+What ran before this release, on 7 December 2026, from the printer's own configuration on 1.6.1: a first-layer test over the whole bed (nine 40 mm squares): the three taps of `PROBE HOME=Z` within 0.004 mm, all nine squares alike and right. The image of these sources was not built before the release.
