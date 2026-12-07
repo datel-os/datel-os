@@ -95,3 +95,10 @@ Version 1.6.0 is 1.5.0 with an easter egg and a lower first layer:
 * **Probe `z_offset` -0.16** (was -0.21): the first layer 0.05 mm lower. Only a new configuration gets it; an existing printer keeps its own value.
 
 What ran before this release, on 6 December 2026, from files under /usr/data on 1.5.0: tones, Doom's sound effects and level music on the extruder with the printer idle; the Doom row's start and the screen's return; the probe offset after a Klipper restart. The image of these sources was not built before the release. **No print has run with this zklippy.**
+
+## 1.6.1
+
+Version 1.6.1 is 1.6.0 with one fix:
+* **The extruder's driver stays off after a tone.** In 1.6.0 any tone (Doom, `STEPPER_TONE`) left the extruder driver enabled while Klipper reported the motor off: it held current at rest, heard as a faint hiss. The level between and after notes is now worked out under the pin's cycle of the moment.
+
+What ran before this release, on 7 December 2026, with this zklippy on 1.6.0 from a /run drop-in: tones with the extruder's driver off and on, the TMC2209's IOIN read after each (enn=1 and enn=0 as they should be; enn=0 in both before the fix), no shutdown. The image of these sources was not built before the release.

@@ -61,17 +61,17 @@ datel-ui on the K1's 800×480 panel:
 
 Datel OS goes into the second system slot; stock stays in the first.
 
-1. Download `datel-os-v1.6.0.ota.img` from the [latest release](https://github.com/datel-os/datel-os/releases/latest).
-2. Copy it to the printer under the name the stock updater expects (version `1.6.0` becomes `V9.1.6.0`):
+1. Download `datel-os-v1.6.1.ota.img` from the [latest release](https://github.com/datel-os/datel-os/releases/latest).
+2. Copy it to the printer under the name the stock updater expects (version `1.6.1` becomes `V9.1.6.1`):
 
    ```bash
-   scp datel-os-v1.6.0.ota.img root@<printer-ip>:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.6.0.img
+   scp datel-os-v1.6.1.ota.img root@<printer-ip>:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.6.1.img
    ```
 
 3. Let the stock updater write it:
 
    ```bash
-   ssh root@<printer-ip> /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.6.0.img
+   ssh root@<printer-ip> /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.6.1.img
    ```
 
 4. Power the printer off and on. Datel OS starts as a trial. Open `http://<printer-ip>/`; if Klipper reports that the MCU is shut down, run `FIRMWARE_RESTART` once.
