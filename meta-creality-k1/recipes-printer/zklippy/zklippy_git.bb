@@ -11,10 +11,10 @@ LIC_FILES_CHKSUM = "file://COPYING;md5=1ebbd3e34237af26da5dc08a4e440464"
 # A private repository: the build fetches it over SSH with the agent of whoever
 # runs build.sh (it forwards the agent into the build container), with
 # GitHub's host keys pinned in files/github_known_hosts.
-SRC_URI = "git://git@github.com/datel-os/k1-zklippy.git;protocol=ssh;branch=feat/mcu-fallback-baud \
+SRC_URI = "git://git@github.com/datel-os/k1-zklippy.git;protocol=ssh;branch=main \
            file://klipper.service \
            file://phase_correction.cfg"
-SRCREV = "d955e137801609f47e0a150e438bc3e929fd41c7"
+SRCREV = "b4d6d495217d39baf02552821a415bc777268cbf"
 PV = "0.1+git${SRCPV}"
 S = "${WORKDIR}/git"
 

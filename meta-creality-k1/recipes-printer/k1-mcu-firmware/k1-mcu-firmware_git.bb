@@ -9,10 +9,10 @@ HOMEPAGE = "https://github.com/datel-os/k1-kalico-firmware"
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://COPYING;md5=1ebbd3e34237af26da5dc08a4e440464"
 
-# The fork's feat/mcu-921600: feat/nov2026 (pellcorp/k1-kalico-firmware, branch
+# The fork's feat/nov2026 (pellcorp/k1-kalico-firmware, branch
 # nov2026, plus the same fixes as its main) with the main MCU at 921600 baud and
 # BOARD_FW_VERSION in the data dictionary (versions 224, 228, 223).
-SRC_URI = "git://github.com/datel-os/k1-kalico-firmware.git;protocol=https;branch=feat/mcu-921600"
+SRC_URI = "git://github.com/datel-os/k1-kalico-firmware.git;protocol=https;branch=feat/nov2026"
 SRCREV = "72b044b313d097ab78ddc4f4ec43ed1313f2e70a"
 PV = "nov2026+git${SRCPV}"
 S = "${WORKDIR}/git"
