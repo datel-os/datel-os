@@ -193,10 +193,47 @@ def add_later_includes(path):
           % (path, ", ".join(n for n, _ in LATER_INCLUDES if n in add)))
 
 
+# The main MCU's rate, written by the k1-mcu-firmware recipe from the firmware's
+# own configuration. printer.cfg's [mcu] section (from the stock file) says
+# 230400; the include has to come after it to override it, so it goes into
+# printer.cfg, before the SAVE_CONFIG block. A wildcard, as above: the other
+# slot may hold a release whose firmware still runs at 230400, and a Klipper
+# host there must not see the file.
+MCU_BAUD_INCLUDE = "/usr/share/k1os/mcu_baud*.cfg"
+SAVE_CONFIG_MARK = "#*# <---------------------- SAVE_CONFIG ---------------------->"
+
+
+def add_mcu_baud_include(path):
+    """Add the include of the main MCU's rate to printer.cfg, before the
+    SAVE_CONFIG block. A name that is there in any form, also commented out
+    by hand, is left alone."""
+    if not os.path.exists(path) or not glob.glob(MCU_BAUD_INCLUDE):
+        return
+    text = open(path).read()
+    if MCU_BAUD_INCLUDE in text:
+        return
+    add = ("# Added by kalico-config: the main MCU's rate, which the firmware of\n"
+           "# this release sets (it overrides the baud of [mcu] above).\n"
+           "[include %s]\n" % MCU_BAUD_INCLUDE)
+    at = text.find(SAVE_CONFIG_MARK)
+    if at < 0:
+        new = text.rstrip("\n") + "\n\n" + add
+    else:
+        new = text[:at].rstrip("\n") + "\n\n" + add + "\n" + text[at:]
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(new)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    print("k1os-kalico-config: %s now includes %s" % (path, MCU_BAUD_INCLUDE))
+
+
 def main():
     if os.path.exists(MARK):
         split_tare(os.path.join(CFG, "printer.cfg"))
         add_later_includes(os.path.join(CFG, "k1os_kalico.cfg"))
+        add_mcu_baud_include(os.path.join(CFG, "printer.cfg"))
         return 0
     if not os.path.exists(os.path.join(CFG, "printer.cfg")):
         print("k1os-kalico-config: no printer.cfg yet", file=sys.stderr)
@@ -225,6 +262,7 @@ def main():
         if f.endswith(".cfg") and f not in ("printer.cfg", "k1os_kalico.cfg") and not f.startswith("printer-"):
             drop_sections_in(os.path.join(CFG, f))
             sub_file(os.path.join(CFG, f), [(r"printer\.custom_macro\.", "printer['gcode_macro _K1OS_PARAMS'].")])
+    add_mcu_baud_include(os.path.join(CFG, "printer.cfg"))
     open(MARK, "w").write(bak + "\n")
     print("k1os-kalico-config: converted, backup in " + bak)
     return 0

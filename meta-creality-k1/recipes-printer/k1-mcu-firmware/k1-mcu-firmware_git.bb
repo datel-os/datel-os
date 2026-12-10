@@ -9,9 +9,11 @@ HOMEPAGE = "https://github.com/datel-os/k1-kalico-firmware"
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://COPYING;md5=1ebbd3e34237af26da5dc08a4e440464"
 
-# The fork's feat/nov2026: pellcorp/k1-kalico-firmware, branch nov2026, plus the same fixes as its main.
+# The fork's feat/nov2026 (pellcorp/k1-kalico-firmware, branch
+# nov2026, plus the same fixes as its main) with the main MCU at 921600 baud and
+# BOARD_FW_VERSION in the data dictionary (versions 224, 228, 223).
 SRC_URI = "git://github.com/datel-os/k1-kalico-firmware.git;protocol=https;branch=feat/nov2026"
-SRCREV = "9b2826cf39a65e705fa4663d3dd87b78f1fdf3f9"
+SRCREV = "72b044b313d097ab78ddc4f4ec43ed1313f2e70a"
 PV = "nov2026+git${SRCPV}"
 S = "${WORKDIR}/git"
 
@@ -42,10 +44,21 @@ do_compile() {
     done
 }
 
+# The host has to talk to the main MCU at the rate its firmware was built for.
+# printer.cfg's [mcu] (from the stock file) says 230400; k1os-kalico-config
+# includes this file after it. fallback_baud (zklippy) reaches the firmware of
+# an older release, which runs until the next power-on flashes this one.
 do_install() {
     install -d ${D}${datadir}/klipper/fw/K1
     install -m 0644 ${B}/fw/*.bin ${D}${datadir}/klipper/fw/K1/
+    baud=$(sed -n 's/^CONFIG_SERIAL_BAUD=//p' ${S}/.config.mcu)
+    [ -n "$baud" ] || bbfatal "no CONFIG_SERIAL_BAUD in .config.mcu"
+    install -d ${D}${datadir}/k1os
+    if [ "$baud" != 230400 ]; then
+        printf '# Datel OS: the rate of the main MCU firmware in this release\n[mcu]\nbaud: %s\nfallback_baud: 230400\n' "$baud" \
+            > ${D}${datadir}/k1os/mcu_baud.cfg
+    fi
 }
 
-FILES:${PN} = "${datadir}/klipper/fw"
+FILES:${PN} = "${datadir}/klipper/fw ${datadir}/k1os"
 RDEPENDS:${PN} = "k1os-mcu-update"
