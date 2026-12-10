@@ -17,10 +17,21 @@ Written from the observed protocol (also used by Creality's own updater):
   So whoever handshakes must also send "start", or the MCU never runs its
   application: every command below ends by starting it.
 
+The bootloader's window after power-on is often over by the time the host
+has booted. A running Klipper application is therefore asked instead: its
+data dictionary carries BOARD_FW_VERSION (the Datel OS builds from version
+224/228/223 on), and when that differs from the image to install, or is
+missing (an older or Creality's own firmware), the application gets
+Klipper's "reset" command, after which the bootloader listens again.
+
 Usage:
-  k1os-mcu-flash [--quick] PORT ...     --quick: look for the bootloader for
+  k1os-mcu-flash [--quick] [--app BOARD:BAUD[,BAUD...]] PORT ...
+                                        --quick: look for the bootloader for
                                         about 2 s instead of 20 s (after a
-                                        reboot, when the applications run)
+                                        reboot, when the applications run);
+                                        --app: with sync, when no bootloader
+                                        answers, ask the application of BOARD
+                                        (mcu0, noz0, bed0) at these rates
   k1os-mcu-flash PORT sync DIR          bring PORT to the image in DIR whose
                                         name starts with the MCU's <hw>, then
                                         start the application
@@ -28,9 +39,10 @@ Usage:
   k1os-mcu-flash PORT update FILE.bin   flash FILE and start it
   k1os-mcu-flash PORT start             start the application
 Exit codes: 0 done, 1 protocol or I/O failure, 3 no bootloader on PORT (the
-application is already running; power-cycle the printer to get one).
+application is already running and could not be asked; power-cycle the
+printer to get one).
 """
-import glob, os, sys, time
+import glob, json, os, sys, time, zlib
 import serial
 
 NO_BOOTLOADER = 3
@@ -155,6 +167,201 @@ class Bootloader:
         return True
 
 
+# ---- the running Klipper application -------------------------------------
+# Klipper's serial protocol (docs/Protocol.md): blocks of <len><seq><payload>
+# <crc16 hi><crc16 lo><0x7e>, len counting all of it (5..64), seq in the low
+# four bits of 0x10|seq; the MCU's blocks carry the sequence it expects next.
+# identify (command 1) and identify_response (message 0) have fixed ids.
+APP_QUIET = 1.0  # seconds without an answer before a rate is given up
+APP_MAX = 20.0  # seconds for a whole dictionary (about 80 requests)
+
+
+def crc16(buf):
+    c = 0xffff
+    for d in buf:
+        d ^= c & 0xff
+        d = (d ^ (d << 4)) & 0xff
+        c = (((d << 8) | (c >> 8)) ^ (d >> 4) ^ (d << 3)) & 0xffff
+    return bytes([c >> 8, c & 0xff])
+
+
+def vlq(v):
+    out = []
+    if v >= 0xc000000 or v < -0x4000000:
+        out.append((v >> 28) & 0x7f | 0x80)
+    if v >= 0x180000 or v < -0x80000:
+        out.append((v >> 21) & 0x7f | 0x80)
+    if v >= 0x3000 or v < -0x1000:
+        out.append((v >> 14) & 0x7f | 0x80)
+    if v >= 0x60 or v < -0x20:
+        out.append((v >> 7) & 0x7f | 0x80)
+    out.append(v & 0x7f)
+    return bytes(out)
+
+
+def parse_vlq(data, pos):
+    c = data[pos]
+    pos += 1
+    v = c & 0x7f
+    if (c & 0x60) == 0x60:
+        v |= -0x20
+    while c & 0x80:
+        c = data[pos]
+        pos += 1
+        v = (v << 7) | (c & 0x7f)
+    return v, pos
+
+
+class App:
+    def __init__(self, port, baud):
+        self.ser = serial.Serial(port, baudrate=baud, timeout=0.01)
+        self.ser.reset_input_buffer()
+        self.buf = b""
+        self.seq = 0
+
+    def close(self):
+        self.ser.close()
+
+    def send(self, payload):
+        b = bytes([len(payload) + 5, 0x10 | (self.seq & 0x0f)]) + payload
+        self.ser.write(b + crc16(b) + b"\x7e")
+
+    def blocks(self, duration):
+        """The valid blocks received within `duration` seconds; noise and
+        blocks with a bad crc are skipped up to the next sync byte."""
+        end = time.monotonic() + duration
+        while time.monotonic() < end:
+            self.buf += self.ser.read(256)
+            while self.buf:
+                n = self.buf[0]
+                if n < 5 or n > 64:
+                    self.skip()
+                    continue
+                if len(self.buf) < n:
+                    break
+                b = self.buf[:n]
+                if b[-1] != 0x7e or crc16(b[:-3]) != b[-3:-1] or b[1] & 0xf0 != 0x10:
+                    self.skip()
+                    continue
+                self.buf = self.buf[n:]
+                self.seq = b[1] & 0x0f
+                yield b[2:-3]
+
+    def skip(self):
+        i = self.buf.find(b"\x7e", 1)
+        self.buf = b"" if i < 0 else self.buf[i + 1:]
+
+    def identify(self, quiet=APP_QUIET):
+        """The application's data dictionary, or None when nothing answers
+        for `quiet` seconds."""
+        data = b""
+        start = last = time.monotonic()
+        while time.monotonic() - last < quiet and time.monotonic() - start < APP_MAX:
+            self.send(vlq(1) + vlq(len(data)) + vlq(40))
+            got = None
+            for payload in self.blocks(0.2):
+                try:
+                    msgid, pos = parse_vlq(payload, 0)
+                    if msgid != 0:
+                        continue
+                    offset, pos = parse_vlq(payload, pos)
+                    n, pos = parse_vlq(payload, pos)
+                    chunk = payload[pos:pos + n]
+                except IndexError:
+                    continue
+                if offset == len(data) and len(chunk) == n:
+                    got = chunk
+                    break
+            if got is None:
+                continue
+            last = time.monotonic()
+            if not got:
+                try:
+                    return json.loads(zlib.decompress(data))
+                except (zlib.error, ValueError):
+                    return None
+            data += got
+        return None
+
+    def learn_seq(self):
+        """Take the sequence the MCU expects from its answers to a small
+        identify request."""
+        for _ in range(3):
+            self.send(vlq(1) + vlq(0) + vlq(1))
+            for _ in self.blocks(0.1):
+                pass
+
+    def reset(self, cmd_id):
+        """Send "reset" until the application stops answering: a block in
+        reply means it was not taken (a sequence the MCU did not expect)."""
+        for _ in range(3):
+            self.send(vlq(cmd_id))
+            self.ser.flush()
+            if not any(True for _ in self.blocks(0.1)):
+                return
+
+
+def ask_app(port, bauds):
+    """(rate, dictionary) of the application on port, or (None, None)."""
+    for baud in bauds:
+        try:
+            app = App(port, baud)
+        except (serial.SerialException, OSError) as e:
+            log("%s: cannot open at %d baud: %s" % (port, baud, e))
+            continue
+        try:
+            d = app.identify()
+        finally:
+            app.close()
+        if d is not None:
+            return baud, d
+    return None, None
+
+
+def reset_app(port, baud, d):
+    cmd_id = d.get("commands", {}).get("reset")
+    if cmd_id is None:
+        return False
+    app = App(port, baud)
+    try:
+        app.learn_seq()
+        app.reset(cmd_id)
+    finally:
+        app.close()
+    return True
+
+
+def image_for(directory, board):
+    files = sorted(glob.glob(os.path.join(directory, board + "_*-" + board + "_*.bin")))
+    return files[0] if files else None
+
+
+def app_wants_update(port, board, bauds, directory):
+    """"update" after the application was told to start the bootloader,
+    "current" when it runs the image's version or there is no image for it,
+    None when no application answered."""
+    img = image_for(directory, board)
+    if img is None:
+        log("%s: no image for %s" % (port, board))
+        return "current"
+    want = firmware_header(img)
+    baud, d = ask_app(port, bauds)
+    if d is None:
+        log("%s: no answer from the application at %s baud"
+            % (port, ",".join(map(str, bauds))))
+        return None
+    have = d.get("config", {}).get("BOARD_FW_VERSION")
+    if have == want:
+        log("%s: application %s (%s baud) up to date" % (port, have, baud))
+        return "current"
+    log("%s: application %s (%s baud), image %s: starting the bootloader"
+        % (port, have or "without BOARD_FW_VERSION", baud, want))
+    if not reset_app(port, baud, d):
+        log("%s: the application has no reset command" % port)
+        return None
+    return "update"
+
+
 def firmware_header(path):
     """The 12-byte version string at offset 0x200, e.g. mcu0_021_000."""
     with open(path, "rb") as f:
@@ -187,16 +394,38 @@ def finish(bl, ok):
 
 
 def main(argv):
-    quick = len(argv) > 1 and argv[1] == "--quick"
-    if quick:
-        argv = argv[:1] + argv[2:]
-    if len(argv) < 3:
+    quick = False
+    app = None
+    args = list(argv[1:])
+    while args and args[0].startswith("--"):
+        opt = args.pop(0)
+        if opt == "--quick":
+            quick = True
+        elif opt == "--app" and args:
+            board, _, rates = args.pop(0).partition(":")
+            try:
+                app = (board, [int(r) for r in rates.split(",")])
+            except ValueError:
+                print(__doc__)
+                return 2
+        else:
+            print(__doc__)
+            return 2
+    if len(args) < 2:
         print(__doc__)
         return 2
+    argv = argv[:1] + args
     port, cmd = argv[1], argv[2]
     bl = Bootloader(port)
     try:
         found = bl.connect(QUICK_WAIT, QUICK_TIMEOUT) if quick else bl.connect()
+        if not found and app and cmd == "sync" and len(argv) > 3:
+            bl.close()
+            state = app_wants_update(port, app[0], app[1], argv[3])
+            if state == "current":
+                return 0
+            if state == "update":
+                found = bl.connect()
         if not found:
             log("%s: no bootloader (the application is running)" % port)
             return NO_BOOTLOADER

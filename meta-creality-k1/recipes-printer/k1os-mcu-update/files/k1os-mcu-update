@@ -15,19 +15,23 @@ LOG=$RUN/mcu-update.log
 mkdir -p "$RUN"
 log() { echo "$(date '+%T') $*" | tee -a "$LOG"; }
 
-# Over a reboot the MCUs keep their power and go on running their application:
-# no bootloader answers then, and the full wait for one (20 s) would hold up
-# the whole boot, this unit being ordered before sysinit.target. The SoC keeps
-# why it last reset and the kernel says it once in every boot ("reset status
-# RSR=0x00000001 power-on ..."): the reset pin, which is also what a power-on
-# leaves, as against a restart or the watchdog. Without "power-on" in that
-# line this is a reboot and a short probe is enough; a bootloader that is
-# there after all still answers it.
-QUICK=
-if ! dmesg | grep -qE 'reset status RSR=0x[0-9a-f]+ power-on'; then
-    QUICK=--quick
-    log "reboot without a power cycle: short bootloader probe"
-fi
+# The bootloaders listen by themselves only for about 15 s after power-on, and
+# the boot through U-Boot often takes longer; over a reboot the MCUs keep
+# their power and their application. So a short probe for a bootloader comes
+# first (one that is still listening answers it at once), then the running
+# application is asked for its BOARD_FW_VERSION at the rates it may run at;
+# when it differs from the image, mcu-flash restarts it into the bootloader
+# with Klipper's "reset" command. The main MCU's rate is the one this
+# release's firmware uses (/usr/share/k1os/mcu_baud.cfg), then 230400 for an
+# older firmware.
+MCU_BAUD=$(sed -n 's/^baud: *//p' /usr/share/k1os/mcu_baud.cfg 2>/dev/null)
+rates() {
+    if [ "$1" = mcu0 ] && [ -n "$MCU_BAUD" ] && [ "$MCU_BAUD" != 230400 ]; then
+        echo "$MCU_BAUD,230400"
+    else
+        echo 230400
+    fi
+}
 
 one() {
     port=$1; board=$2
@@ -36,7 +40,7 @@ one() {
     if [ ! -e "$port" ]; then
         log "$board: $port missing"; echo 1 > "$RUN/mcu-update.$board"; return
     fi
-    out=$($FLASH $QUICK "$port" sync "$FW" 2>&1); rc=$?
+    out=$($FLASH --quick --app "$board:$(rates "$board")" "$port" sync "$FW" 2>&1); rc=$?
     echo "$out" | while IFS= read -r line; do log "$board: ${line#k1os-mcu-flash: }"; done
     if [ $rc -eq 3 ]; then
         log "$board: skipped (power-cycle the printer to update it)"; rc=0
