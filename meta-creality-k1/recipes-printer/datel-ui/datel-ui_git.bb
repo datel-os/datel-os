@@ -22,9 +22,11 @@ SRC_URI = "git://git@github.com/datel-os/k1-datel-ui.git;protocol=ssh;branch=mai
 SRC_URI[lvgl.sha256sum] = "4933becfd3603b29158a5d04138139582836ef2bc17beb6c39dccda9cb0d32e7"
 # main of datel-os/k1-datel-ui: the fixes found on the K1 itself (structs by
 # value through C, the thumbnail cache, the console), the README's
-# screenshots, the G-code folder re-listed only for its own changes and the
-# switch for the Prometheus metrics export
-SRCREV_ui = "454c78a780a38a6498adeccdc193bd1d55506e78"
+# screenshots, the G-code folder re-listed only for its own changes, the
+# switch for the Prometheus metrics export and drawing into the page of the
+# framebuffer that is not shown (no tearing; it needs the kernel's two pages,
+# and with one page it draws as before)
+SRCREV_ui = "9559a6d50d497bd34a95c37850f73666d589f051"
 SRCREV_FORMAT = "ui"
 PV = "0.5+git${SRCPV}"
 S = "${WORKDIR}/git"
@@ -44,7 +46,7 @@ do_configure[noexec] = "1"
 # Zig builds without the network: `zig fetch` of the unpacked LVGL tree puts
 # the package where `zig build` looks for it (the hash must match
 # build.zig.zon). -Dk1: mipsel MIPS32r2, fp64, NaN 2008, static musl, LVGL's
-# fbdev and evdev drivers, the K1's defaults (display rotation 3), stripped.
+# evdev driver, the K1's defaults (display rotation 3), stripped.
 # The unit tests run first, on the build host (static, musl).
 do_compile() {
     export ZIG_GLOBAL_CACHE_DIR=${WORKDIR}/zig-global-cache

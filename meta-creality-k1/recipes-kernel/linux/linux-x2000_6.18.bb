@@ -11,8 +11,10 @@ inherit kernel
 
 # main of datel-os/k1-linux. Everything reaches that branch through pull requests,
 # and each of them says what it was checked with on the printer; the commit
-# here is the one of pull request 38, kernel.org's stable 6.18.66. Below it
-# are pull request 37, the on-board GPIO buzzer on PC20 via
+# here is the one of pull request 39, the display controller's change between two
+# pages at a frame's end (a framebuffer of two pages, which datel-ui needs to
+# draw without tearing). Below it are pull request 38, kernel.org's stable
+# 6.18.66, pull request 37, the on-board GPIO buzzer on PC20 via
 # gpio-leds (hardware/buzzer.md). Below it are pull request 35, the kernel's
 # messages and the Datel OS logo on the panel's console, pull request 34, the display
 # controller, the K1's panel, its backlight and the touch controller
@@ -21,7 +23,7 @@ inherit kernel
 # which sets the CPU to 912 MHz, the X2000 on upstream's Ingenic platform
 # (pull requests 26 to 28) and the README of pull request 29.
 SRC_URI = "git://github.com/datel-os/k1-linux.git;protocol=https;branch=main"
-SRCREV = "b1e5ab2bd18c37e7019d0ff35ebd64eccb93d5d0"
+SRCREV = "55039cc9508ab51d76f7961fcec02c9ce42ccc6e"
 S = "${WORKDIR}/git"
 
 LINUX_VERSION = "6.18.66"
@@ -72,6 +74,7 @@ do_configure:append() {
                CONFIG_SQUASHFS_XZ=y CONFIG_BRCMFMAC=m \
                'CONFIG_EXTRA_FIRMWARE="regulatory.db regulatory.db.p7s"' 'CONFIG_EXTRA_FIRMWARE_DIR="k1os-firmware"' \
                CONFIG_USB_VIDEO_CLASS=y CONFIG_K1OS_HELIX=y \
+               CONFIG_DRM_FBDEV_OVERALLOC=200 \
                CONFIG_ZRAM=y CONFIG_LRU_GEN=y CONFIG_LRU_GEN_ENABLED=y CONFIG_SCHEDSTATS=y \
                CONFIG_GPIO_CDEV=y CONFIG_I2C_CHARDEV=y CONFIG_LEDS_GPIO=y CONFIG_PSTORE_RAM=y CONFIG_PM=y \
                CONFIG_JZ4740_WDT=y CONFIG_WATCHDOG_SYSFS=y CONFIG_WATCHDOG_PRETIMEOUT_DEFAULT_GOV_PANIC=y; do

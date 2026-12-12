@@ -86,3 +86,37 @@ Version 1.5.0 is 1.4.0 with phase correction:
 * **The release build** compiles gcc and Python one at a time, so the build machine no longer runs out of memory.
 
 What ran before this release, on 5 December 2026, with this zklippy on 1.3.0 from a bind mount: the calibration of X and Y (in-run estimate X -97 %, 4.65 -> 0.13 um; Y -94 %, 3.30 -> 0.20 um; a first attempt ran the host out of memory and was fixed), then 57 minutes of a print with the correction on, without a stall, zklippy at about a quarter of one core; the print was cancelled from the screen. The image of these sources was built; **it has not booted before the release, and no print has run to its end with the correction.**
+
+## 1.6.0
+
+Version 1.6.0 is 1.5.0 with an easter egg and a lower first layer:
+* **Tones on the extruder motor** (zklippy's `[stepper_tone]`): the MCU switches the extruder driver's enable pin at the tone's frequency, so the motor sings without moving. API `stepper_tone/play` and G-code `STEPPER_TONE`; refused while a print runs; nothing runs unless the configuration has the section.
+* **Doom from Settings**: when Doom is on the printer (`/usr/data/k1os/doom/doom-tone`, not part of the image), Settings > Device starts it on the screen; the screen comes back however the game ends.
+* **Probe `z_offset` -0.16** (was -0.21): the first layer 0.05 mm lower. Only a new configuration gets it; an existing printer keeps its own value.
+
+What ran before this release, on 6 December 2026, from files under /usr/data on 1.5.0: tones, Doom's sound effects and level music on the extruder with the printer idle; the Doom row's start and the screen's return; the probe offset after a Klipper restart. The image of these sources was not built before the release. **No print has run with this zklippy.**
+
+## 1.6.1
+
+Version 1.6.1 is 1.6.0 with one fix:
+* **The extruder's driver stays off after a tone.** In 1.6.0 any tone (Doom, `STEPPER_TONE`) left the extruder driver enabled while Klipper reported the motor off: it held current at rest, heard as a faint hiss. The level between and after notes is now worked out under the pin's cycle of the moment.
+
+What ran before this release, on 7 December 2026, with this zklippy on 1.6.0 from a /run drop-in: tones with the extruder's driver off and on, the TMC2209's IOIN read after each (enn=1 and enn=0 as they should be; enn=0 in both before the fix), no shutdown. The image of these sources was not built before the release.
+
+## 1.6.2
+
+Version 1.6.2 is 1.6.1 with the same first layer on every print:
+* **Z from a probe tap.** `ACCURATE_HOME_Z` (and with it `ACCURATE_G28`) now ends with `PROBE SAMPLES=3 HOME=Z` at the bed's centre, as Kalico advises for load cells. The homing tap of `G28 Z` differed from the probe's taps by -0.15 to +0.18 mm from print to print, and the mesh's zero reference passed that difference on to the first layer.
+* **The mesh keeps its own heights** (no `zero_reference_position`), and the probe's `z_offset` is -0.01: the first layer at Z sits Z + 0.01 above the probed contact.
+* Only a new configuration gets it: a printer converted by an earlier version keeps its own `k1os_kalico.cfg`. Take the `[load_cell_probe]` `z_offset`, the `[bed_mesh]` section and the `ACCURATE_HOME_Z` macro from `/etc/k1os/k1os_kalico.cfg`.
+
+What ran before this release, on 7 December 2026, from the printer's own configuration on 1.6.1: a first-layer test over the whole bed (nine 40 mm squares): the three taps of `PROBE HOME=Z` within 0.004 mm, all nine squares alike and right. The image of these sources was not built before the release.
+
+## 1.6.3
+
+Version 1.6.3 is 1.6.2 with a faster line to the main MCU, so that phase correction no longer starves the steppers:
+* **The main MCU runs at 921600 baud** instead of 230400 (firmware version 224). Phase correction moves every X and Y step by a little, so the host's step compression packs about 9 steps into a command where it packed 27, and the steps of a 200 mm/s move need 20 to 25 KB/s: as much as 230400 baud carries (23 KB/s). On 10 December 2026 a print on 1.6.1 died with `Timer too close` when the queue for that MCU had grown to 26 KB. 921600 baud carries about 92 KB/s; the dividers of both ends give exactly 923077 baud.
+* **`[mcu] fallback_baud`.** zklippy tries a second rate when the MCU does not answer at `baud`, and a converted configuration includes `/usr/share/k1os/mcu_baud*.cfg` (921600, falling back to 230400). The system therefore still reaches a main MCU that runs an older firmware, and an older system in the other slot, which has no such file, keeps reaching it at 230400 until the MCU is flashed.
+* **MCU firmware updates reach the MCUs again.** Creality's bootloaders listen only for about 15 s after power-on, and since the open bootloader `k1os-mcu-update` comes too late for that: no MCU firmware change had reached the reference printer by a power cycle. The firmware now names its version in its data dictionary (`BOARD_FW_VERSION`), and `k1os-mcu-update` asks the running application for it; when it differs from the release's image, or is missing, the application gets Klipper's `reset` command and the bootloader takes the new image. The nozzle and bed firmware went up to 228 and 223 for that, with no other change.
+
+What ran before this release, on 10 December 2026, on a local build of 1.6.2 with the new main MCU rate and `fallback_baud` (the update's `reset` path apart): the MCU was flashed by hand (reset command, then `mcu-flash`), connected at 921600, and a print of 2 h 34 min with phase correction on X and Y **completed**: 129 MB to the main MCU, 0 invalid bytes and 185 retransmitted (0.0001 %), no stall and no error line. The same file had died at its third layer on 1.6.1. The update by `reset` was tested against zklippy's fake MCU (dictionary read, an older version reset, a current one left alone), not on the printer: the release test on the printer is its first run there.
