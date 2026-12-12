@@ -193,6 +193,43 @@ def add_later_includes(path):
           % (path, ", ".join(n for n, _ in LATER_INCLUDES if n in add)))
 
 
+# The lines CX_ROUGH_G28 gained after copies of k1os_kalico.cfg were made: the
+# extruder back on its run current at the start of a print.
+E_RUN_CURRENT = (
+    "  # LOAD_MATERIAL, QUIT_MATERIAL and PAUSE leave the extruder at e_min_current\n"
+    "  # (0.27 A of 0.55 A); stock prtouch put it back before probing\n"
+    "  # (RESTORE_E_CURRENT in probe_ready), without it a print ran on half.\n"
+    "  {% set e_run = printer.configfile.settings['tmc2209 extruder'].run_current %}\n"
+    "  SET_TMC_CURRENT STEPPER=extruder CURRENT={e_run} HOLDCURRENT={e_run}\n")
+
+
+def add_extruder_run_current(path):
+    """Give the CX_ROUGH_G28 of a converted k1os_kalico.cfg the lines that put
+    the extruder back on its run current. A copy that sets the extruder's
+    current anywhere in that macro, also by hand, is left alone."""
+    if not os.path.exists(path):
+        return
+    text = open(path).read()
+    m = re.search(r"^\[gcode_macro CX_ROUGH_G28\]\n((?:(?!\[).*\n)*)", text, re.M)
+    if not m or "STEPPER=extruder" in m.group(1):
+        return
+    g = re.search(r"^gcode:\n((?:[ \t]+\S.*\n)*?)(?=[ \t]+M140 )", m.group(1), re.M)
+    if not g:
+        print("k1os-kalico-config: CX_ROUGH_G28 has no M140, extruder current "
+              "left as it is", file=sys.stderr)
+        return
+    at = m.start(1) + g.end()
+    new = text[:at] + E_RUN_CURRENT + text[at:]
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(new)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    print("k1os-kalico-config: CX_ROUGH_G28 in %s now restores the extruder's "
+          "run current" % path)
+
+
 # The main MCU's rate, written by the k1-mcu-firmware recipe from the firmware's
 # own configuration. printer.cfg's [mcu] section (from the stock file) says
 # 230400; the include has to come after it to override it, so it goes into
@@ -233,6 +270,7 @@ def main():
     if os.path.exists(MARK):
         split_tare(os.path.join(CFG, "printer.cfg"))
         add_later_includes(os.path.join(CFG, "k1os_kalico.cfg"))
+        add_extruder_run_current(os.path.join(CFG, "k1os_kalico.cfg"))
         add_mcu_baud_include(os.path.join(CFG, "printer.cfg"))
         return 0
     if not os.path.exists(os.path.join(CFG, "printer.cfg")):
