@@ -11,7 +11,9 @@ inherit kernel
 
 # main of datel-os/k1-linux. Everything reaches that branch through pull requests,
 # and each of them says what it was checked with on the printer; the commit
-# here is the merge of kernel.org's stable 7.3.10. Below it are pull request 39, the display controller's change between two
+# here is pull request 41 (no serial queue, executable data or logo of the
+# tree's own any more). Below it are pull request 40, kernel.org's stable
+# 7.3.10, pull request 39, the display controller's change between two
 # pages at a frame's end (a framebuffer of two pages, which datel-ui needs to
 # draw without tearing). Below it are pull request 38, kernel.org's stable
 # 6.18.66, pull request 37, the on-board GPIO buzzer on PC20 via
@@ -24,7 +26,7 @@ inherit kernel
 # (pull requests 26 to 28) and the README of pull request 29.
 SRC_URI = "git://github.com/datel-os/k1-linux.git;protocol=https;branch=main \
            file://logo_datel_clut224.ppm"
-SRCREV = "f6753dc459dfbd0ff94eecd3c965688b79a24699"
+SRCREV = "259bd3bf660f5e5d85326658b4ecf74f28131b31"
 S = "${WORKDIR}/git"
 
 LINUX_VERSION = "7.3.10"
