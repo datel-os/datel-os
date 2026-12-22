@@ -1,5 +1,5 @@
-SUMMARY = "Linux 6.18 for the Creality K1 (Ingenic X2000)"
-DESCRIPTION = "kernel.org's stable Linux 6.18 with what the K1's board needs, from \
+SUMMARY = "Linux 7.3 for the Creality K1 (Ingenic X2000)"
+DESCRIPTION = "kernel.org's stable Linux 7.3 with what the K1's board needs, from \
 datel-os/k1-linux: the X2000 as a SoC of upstream's Ingenic platform, drivers for its \
 clocks, interrupt controller, timer and second CPU, upstream's drivers with the X2000 \
 added for its other devices, the board's device tree, and the driver for the Helix \
@@ -11,7 +11,7 @@ inherit kernel
 
 # main of datel-os/k1-linux. Everything reaches that branch through pull requests,
 # and each of them says what it was checked with on the printer; the commit
-# here is the one of pull request 39, the display controller's change between two
+# here is the merge of kernel.org's stable 7.3.10. Below it are pull request 39, the display controller's change between two
 # pages at a frame's end (a framebuffer of two pages, which datel-ui needs to
 # draw without tearing). Below it are pull request 38, kernel.org's stable
 # 6.18.66, pull request 37, the on-board GPIO buzzer on PC20 via
@@ -23,10 +23,10 @@ inherit kernel
 # which sets the CPU to 912 MHz, the X2000 on upstream's Ingenic platform
 # (pull requests 26 to 28) and the README of pull request 29.
 SRC_URI = "git://github.com/datel-os/k1-linux.git;protocol=https;branch=main"
-SRCREV = "55039cc9508ab51d76f7961fcec02c9ce42ccc6e"
+SRCREV = "7db9b53ea459274948057f68330766a9a97d1d7c"
 S = "${WORKDIR}/git"
 
-LINUX_VERSION = "6.18.66"
+LINUX_VERSION = "7.3.10"
 PV = "${LINUX_VERSION}+git${SRCPV}"
 
 COMPATIBLE_MACHINE = "creality-k1"
@@ -64,7 +64,7 @@ do_configure:prepend() {
 # format, Wi-Fi as a module (its firmware is in the root filesystem), the
 # built-in regulatory database, the camera, /dev/helix, zram swap and the
 # multi-gen LRU (k1os-base), per-thread scheduling statistics (k1os-trace),
-# the GPIO and I2C character devices (OpenOCD, Klipper's host MCU), the kernel
+# the GPIO and I2C character devices, the kernel
 # log kept over a restart, runtime power management (without it the USB
 # controller interrupts 8000 times a second at idle), and the hardware
 # watchdog with a pre-timeout that panics (systemd sets the pre-timeout, and
