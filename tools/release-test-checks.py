@@ -69,6 +69,8 @@ def system():
           "state %s, failed: %s" % (state, units or "none"))
     taint = open("/proc/sys/kernel/tainted").read().strip()
     check("kernel not tainted", taint == "0", "tainted %s" % taint)
+    nice = open("/sys/devices/virtual/workqueue/ttyS-serial_8250/nice").read().strip()
+    check("serial ports are served at high priority", nice == "-20", "nice %s" % nice)
     avail = [int(l.split()[1]) // 1024 for l in open("/proc/meminfo") if l.startswith("MemAvailable:")][0]
     check("memory left", avail >= 60, "%d MiB available" % avail)
 

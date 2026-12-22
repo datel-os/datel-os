@@ -12,6 +12,7 @@ SRC_URI = "file://after-volatile-lib.conf file://usr-data.mount file://k1os-data
            file://k1os-bootlog.service file://k1os-bootlog.timer file://10-watchdog.conf file://k1os-logstream.service \
            file://k1os-health file://k1os-health.service file://k1os-health.timer file://10-k1os-journald.conf \
            file://k1os-zram-swap file://k1os-zram-swap.service file://60-k1os-memory.conf file://k1os-memory-tmpfiles.conf \
+           file://k1os-serial-tmpfiles.conf \
            file://k1os-seed-webcam file://k1os-seed-webcam.service \
            file://fw_env.config"
 SRC_URI += "file://k1os-htop.sh"
@@ -60,6 +61,7 @@ do_install() {
     install -m 0644 ${WORKDIR}/k1os-zram-swap.service ${D}${systemd_system_unitdir}/
     install -D -m 0644 ${WORKDIR}/60-k1os-memory.conf ${D}${sysconfdir}/sysctl.d/60-k1os-memory.conf
     install -D -m 0644 ${WORKDIR}/k1os-memory-tmpfiles.conf ${D}${sysconfdir}/tmpfiles.d/k1os-memory.conf
+    install -D -m 0644 ${WORKDIR}/k1os-serial-tmpfiles.conf ${D}${sysconfdir}/tmpfiles.d/k1os-serial.conf
     install -d ${D}${sysconfdir}/systemd/journald.conf.d
     install -m 0644 ${WORKDIR}/10-k1os-journald.conf ${D}${sysconfdir}/systemd/journald.conf.d/
     install -m 0644 ${WORKDIR}/fw_env.config ${D}${sysconfdir}/fw_env.config
