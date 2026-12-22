@@ -11,7 +11,9 @@ inherit kernel
 
 # main of datel-os/k1-linux. Everything reaches that branch through pull requests,
 # and each of them says what it was checked with on the printer; the commit
-# here is the merge of kernel.org's stable 7.3.10. Below it are pull request 39, the display controller's change between two
+# here is pull request 41 (no serial queue, executable data or logo of the
+# tree's own any more). Below it are pull request 40, kernel.org's stable
+# 7.3.10, pull request 39, the display controller's change between two
 # pages at a frame's end (a framebuffer of two pages, which datel-ui needs to
 # draw without tearing). Below it are pull request 38, kernel.org's stable
 # 6.18.66, pull request 37, the on-board GPIO buzzer on PC20 via
@@ -22,8 +24,9 @@ inherit kernel
 # survives the kernel's start (docs/BOOTLOADER.md), pull request 31 (an oops is a panic, no uevent helper), pull request 30,
 # which sets the CPU to 912 MHz, the X2000 on upstream's Ingenic platform
 # (pull requests 26 to 28) and the README of pull request 29.
-SRC_URI = "git://github.com/datel-os/k1-linux.git;protocol=https;branch=main"
-SRCREV = "7db9b53ea459274948057f68330766a9a97d1d7c"
+SRC_URI = "git://github.com/datel-os/k1-linux.git;protocol=https;branch=main \
+           file://logo_datel_clut224.ppm"
+SRCREV = "259bd3bf660f5e5d85326658b4ecf74f28131b31"
 S = "${WORKDIR}/git"
 
 LINUX_VERSION = "7.3.10"
@@ -37,7 +40,8 @@ COMPATIBLE_MACHINE = "creality-k1"
 # It has the Helix driver, runtime power management and what systemd and the
 # image's services need; the check below names what the image depends on.
 #
-# One thing is added here. cfg80211 is built in and loads regulatory.db one
+# Two things are added here. The boot logo is Datel OS's, copied into the
+# source tree as the files below are. And cfg80211 is built in and loads regulatory.db one
 # second into the boot, long before the root filesystem is mounted; the copy
 # in /lib/firmware comes too late. Built into the kernel, the database is
 # there in time. It comes from wireless-regdb, the same files the image
@@ -53,9 +57,11 @@ do_configure:prepend() {
     [ -f ${REGDB_DIR}/regulatory.db ] && [ -f ${REGDB_DIR}/regulatory.db.p7s ] || bbfatal "regulatory.db is missing in ${REGDB_DIR}"
     install -d ${S}/k1os-firmware
     install -m 0644 ${REGDB_DIR}/regulatory.db ${REGDB_DIR}/regulatory.db.p7s ${S}/k1os-firmware/
+    install -m 0644 ${WORKDIR}/logo_datel_clut224.ppm ${S}/k1os-firmware/
     cp ${S}/arch/mips/configs/k1_defconfig ${WORKDIR}/defconfig
     printf '%s\n' 'CONFIG_EXTRA_FIRMWARE="regulatory.db regulatory.db.p7s"' \
-        'CONFIG_EXTRA_FIRMWARE_DIR="k1os-firmware"' >> ${WORKDIR}/defconfig
+        'CONFIG_EXTRA_FIRMWARE_DIR="k1os-firmware"' \
+        'CONFIG_LOGO_LINUX_CLUT224_FILE="k1os-firmware/logo_datel_clut224.ppm"' >> ${WORKDIR}/defconfig
     rm -f ${B}/.config
 }
 
@@ -73,6 +79,7 @@ do_configure:append() {
     for opt in CONFIG_MACH_INGENIC_SOC=y CONFIG_X2000_CREALITY_K1=y CONFIG_BUILTIN_DTB=y \
                CONFIG_SQUASHFS_XZ=y CONFIG_BRCMFMAC=m \
                'CONFIG_EXTRA_FIRMWARE="regulatory.db regulatory.db.p7s"' 'CONFIG_EXTRA_FIRMWARE_DIR="k1os-firmware"' \
+               'CONFIG_LOGO_LINUX_CLUT224_FILE="k1os-firmware/logo_datel_clut224.ppm"' \
                CONFIG_USB_VIDEO_CLASS=y CONFIG_K1OS_HELIX=y \
                CONFIG_DRM_FBDEV_OVERALLOC=200 \
                CONFIG_ZRAM=y CONFIG_LRU_GEN=y CONFIG_LRU_GEN_ENABLED=y CONFIG_SCHEDSTATS=y \
