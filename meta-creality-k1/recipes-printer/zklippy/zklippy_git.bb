@@ -14,7 +14,7 @@ LIC_FILES_CHKSUM = "file://COPYING;md5=1ebbd3e34237af26da5dc08a4e440464"
 SRC_URI = "git://git@github.com/datel-os/k1-zklippy.git;protocol=ssh;branch=main \
            file://klipper.service \
            file://phase_correction.cfg"
-SRCREV = "b4d6d495217d39baf02552821a415bc777268cbf"
+SRCREV = "bc1479d45743c9fa52ffa817cb3c68017db177fd"
 PV = "0.1+git${SRCPV}"
 S = "${WORKDIR}/git"
 
