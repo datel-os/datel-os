@@ -8,7 +8,7 @@ Website: **[datel-os.github.io/datel-os](https://datel-os.github.io/datel-os/)**
 
 ## Features
 
-- **Linux 6.18** for the K1's Ingenic X2000, maintained in the open at [datel-os/k1-linux](https://github.com/datel-os/k1-linux).
+- **Linux 7.3** for the K1's Ingenic X2000, maintained in the open at [datel-os/k1-linux](https://github.com/datel-os/k1-linux).
 - **Klipper** with the K1's own MCU firmware built from source on all three microcontrollers, the load-cell probe and input shaping, `SHAPER_CALIBRATE` on the printer. The host is zklippy, Klipper's host as one native program.
 - **Touch screen** with datel-ui, Datel OS's own: the print in progress one touch away with a progress ring, temperature graphs, files with thumbnails, control, guided filament loading, calibration, Wi-Fi and settings, all on the printer.
 - **First-start guide** like the stock firmware's: network, then a self-check that levels the bed, calibrates the input shaper and tunes the nozzle (about 11 minutes).

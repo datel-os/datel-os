@@ -25,8 +25,9 @@ SRC_URI[lvgl.sha256sum] = "4933becfd3603b29158a5d04138139582836ef2bc17beb6c39dcc
 # screenshots, the G-code folder re-listed only for its own changes, the
 # switch for the Prometheus metrics export and drawing into the page of the
 # framebuffer that is not shown (no tearing; it needs the kernel's two pages,
-# and with one page it draws as before), a scrolled list in half the time
-SRCREV_ui = "9b660b868e9a094bca45a49aa3874ca8b5a0f3ef"
+# and with one page it draws as before), a scrolled list in half the time,
+# and networks set up for WPA3
+SRCREV_ui = "0cb6a520c5e6293771ada82d0009b0e65fe9884c"
 SRCREV_FORMAT = "ui"
 PV = "0.5+git${SRCPV}"
 S = "${WORKDIR}/git"

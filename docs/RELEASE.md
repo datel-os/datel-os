@@ -8,7 +8,7 @@ Development happens in the private repository `datel-os/k1-yocto`; the public re
 
 | File | Contents | Where it goes |
 |---|---|---|
-| `datel-os-vX.Y.Z-xImage` | Linux 6.18 kernel as an `xImage` (a U-Boot image of a kernel that unpacks itself) | mmcblk0p5 / p6 |
+| `datel-os-vX.Y.Z-xImage` | Linux 7.3 kernel as an `xImage` (a U-Boot image of a kernel that unpacks itself) | mmcblk0p5 / p6 |
 | `datel-os-vX.Y.Z-rootfs.squashfs` | the system with zklippy (Kalico's Klipper host ported to Zig) and its own MCU firmware | mmcblk0p7 / p8 |
 | `datel-os-vX.Y.Z.ota.img` | the same packed as a package for the Creality updater (7z, AES); the version inside is `9.X.Y.Z` | the inactive slot |
 | `datel-os-vX.Y.Z-zklippy-src.tar.gz` | zklippy's source at the commit the recipe names (`SRCREV` in `zklippy_git.bb`), under `zklippy-<12 digits>/` | nowhere: the source the GPL asks for |
