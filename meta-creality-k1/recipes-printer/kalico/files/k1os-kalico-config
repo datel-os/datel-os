@@ -68,11 +68,21 @@ def rewrite_printer_cfg(path):
         if name == "stepper_z":
             new = []
             for l in lines:
-                k = l.split(":")[0].strip()
+                k = re.split("[:=]", l)[0].strip()
                 if k == "endstop_pin":
                     l = "endstop_pin: probe:z_virtual_endstop\n"
-                elif k == "position_endstop":
+                elif k in ("position_endstop", "homing_speed",
+                           "second_homing_speed", "homing_retract_dist"):
+                    # The K1 Max's file has its own homing speeds (10 mm/s, then
+                    # 1). Of an option given twice Klipper takes the last one,
+                    # so they would win over the probe's 3 mm/s set below.
                     continue
+                elif k == "position_min":
+                    # How far below the bed a probing move may aim. The K1's is
+                    # -5, the K1 Max's -10.
+                    m = re.match(r"position_min\s*[:=]\s*(-?[\d.]+)", l)
+                    if m and float(m.group(1)) < -5:
+                        l = "position_min: -5\n"
                 new.append(l)
             new.insert(1, "homing_retract_dist: 0\nhoming_speed: 3.0\n")
             lines = new
@@ -105,7 +115,7 @@ def rewrite_printer_cfg(path):
 def take_wipe_pad(printer_cfg, path):
     """Put the wipe pad's place into k1os_kalico.cfg. The stock [prtouch_v2]
     has it (clr_noz_*), and it differs: the K1's is at Y 221-223, the K1C's and
-    the K1 SE's at Y 225-226. Read before rewrite_printer_cfg drops the section."""
+    the K1 SE's at Y 225-226, the K1 Max's at Y 303-305. Read before rewrite_printer_cfg drops the section."""
     opts = {}
     for name, lines in sections(printer_cfg):
         if name == "prtouch_v2":
@@ -123,6 +133,31 @@ def take_wipe_pad(printer_cfg, path):
         return
     sub_file(path, [(r"^variable_%s: .*$" % k, "variable_%s: %g" % (k, v))
                     for k, v in new.items()])
+
+
+def take_bed(printer_cfg, path):
+    """Put the mesh's corners and its number of points from the stock [bed_mesh]
+    into k1os_kalico.cfg, and the bed's centre, where ACCURATE_HOME_Z probes. The
+    file has the values of the K1's 220 mm bed; the K1 Max's is 300 mm. Read
+    before rewrite_printer_cfg drops the section."""
+    opts = {}
+    for name, lines in sections(printer_cfg):
+        if name == "bed_mesh":
+            for l in lines[1:]:
+                m = re.match(r"(mesh_min|mesh_max|probe_count)\s*[:=]\s*"
+                             r"([\d.]+)\s*,\s*([\d.]+)\s*(?:#.*)?$", l)
+                if m:
+                    opts[m.group(1)] = float(m.group(2)), float(m.group(3))
+    try:
+        lo, hi, count = opts["mesh_min"], opts["mesh_max"], opts["probe_count"]
+    except KeyError:
+        print("k1os-kalico-config: no mesh in the stock [bed_mesh], the K1's "
+              "bed is used", file=sys.stderr)
+        return
+    sub_file(path, [(r"^%s: .*$" % k, "%s: %g,%g" % ((k,) + v)) for k, v in
+                    (("mesh_min", lo), ("mesh_max", hi), ("probe_count", count))]
+             + [(r"^variable_center_%s: .*$" % a, "variable_center_%s: %g" % (a, (lo[i] + hi[i]) / 2))
+                for i, a in enumerate("xy")])
 
 
 def drop_sections_in(path):
@@ -345,6 +380,7 @@ def main():
     rewrite_printer_cfg(os.path.join(CFG, "printer.cfg"))
     shutil.copy(FRAG, os.path.join(CFG, "k1os_kalico.cfg"))
     take_wipe_pad(stock, os.path.join(CFG, "k1os_kalico.cfg"))
+    take_bed(stock, os.path.join(CFG, "k1os_kalico.cfg"))
     macro_pairs = [
         (r"printer\.custom_macro\.", "printer['gcode_macro _K1OS_PARAMS']."),
         (r"printer\.print_stats\.z_pos\|float", "printer.toolhead.position.z|float"),

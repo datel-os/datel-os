@@ -2,7 +2,7 @@
 
 # Datel OS
 
-**Open firmware for the Creality K1, K1C and K1 SE.** Datel OS replaces the printer's stock system with one built entirely from source: a current Linux kernel, Klipper with open firmware on every microcontroller, the touch screen, Mainsail, and a camera that streams from the printer's own video encoder. Stock stays on the printer as the way back.
+**Open firmware for the Creality K1, K1C, K1 SE, K1 Max and K1 Max SE.** Datel OS replaces the printer's stock system with one built entirely from source: a current Linux kernel, Klipper with open firmware on every microcontroller, the touch screen, Mainsail, and a camera that streams from the printer's own video encoder. Stock stays on the printer as the way back.
 
 Website: **[datel-os.github.io/datel-os](https://datel-os.github.io/datel-os/)** · Download: **[Releases](https://github.com/datel-os/datel-os/releases)**
 
@@ -58,9 +58,14 @@ datel-ui on the K1's 800×480 panel:
 | **K1** | CR4CU220812S11, S12 | 3 | Every release starts on it before it is published, and it prints with Datel OS |
 | **K1C** (2023) | CR4CU220812S12 | 3 | **Experimental.** Ran on [K1C-Next-Gen](https://github.com/peva3/K1C-Next-Gen), a fork of Datel OS 1.6.3; no print there yet |
 | **K1 SE** | CR4CU220812S12 | 1 | **Experimental.** Same as the K1C |
-| K1 Max, K1 Max SE | | | **Not supported.** The bed, the probe's points and the wipe pad are other ones |
+| **K1 Max** | CR4CU220812S11, S12 | not known | **Experimental, never started on one.** Only simulated; the lidar is not used |
+| **K1 Max SE** | CR4CU220812S12 | not known | **Experimental, never started on one.** Only simulated |
 
-On the K1C and the K1 SE, peva3 confirmed homing, bed mesh, `SHAPER_CALIBRATE`, PID and the screen with touch on that fork. Datel OS itself has not run on either: there is neither here. Its configuration for both, made from their stock files, passes homing, a print's start, pause and filament runout against simulated MCUs. If you try one, stay at the printer for the first prints, and [tell us how it went](https://github.com/datel-os/datel-os/issues).
+On the K1C and the K1 SE, peva3 confirmed homing, bed mesh, `SHAPER_CALIBRATE`, PID and the screen with touch on that fork. Datel OS itself has not run on either: there is neither here. Its configuration for both, made from their stock files, passes homing, a print's start, pause and filament runout against simulated MCUs.
+
+**On a K1 Max or a K1 Max SE nobody has started Datel OS yet,** neither here nor on the fork. What it does there was worked out from Creality's stock firmware and tried in the same simulation. How hard the nozzle presses on that bed before the probe stops is not measured, and a wrong value can damage the build plate: do the [first start with a hand at the power switch](docs/INSTALL.md#k1-max-and-k1-max-se).
+
+If you try any of the four, stay at the printer for the first prints, and [tell us how it went](https://github.com/datel-os/datel-os/issues).
 
 The printer is recognised by itself: the panel by what the bootloader reports, the rest from its own stock configuration.
 
@@ -72,19 +77,19 @@ The printer is recognised by itself: the panel by what the bootloader reports, t
 
 ## Install
 
-Datel OS goes into the system slot that stock is not running from; stock stays in the other. On a K1C or K1 SE stock usually runs from the second slot, so follow [docs/INSTALL.md](docs/INSTALL.md#k1c-and-k1-se) there; the steps below were tried on a K1.
+Datel OS goes into the system slot that stock is not running from; stock stays in the other. On a K1C or K1 SE stock usually runs from the second slot, so follow [docs/INSTALL.md](docs/INSTALL.md#k1c-and-k1-se) there, and [its part on the K1 Max](docs/INSTALL.md#k1-max-and-k1-max-se) on those two; the steps below were tried on a K1.
 
-1. Download `datel-os-v1.8.0.ota.img` from the [latest release](https://github.com/datel-os/datel-os/releases/latest).
-2. Copy it to the printer under the name the stock updater expects (version `1.8.0` becomes `V9.1.8.0`):
+1. Download `datel-os-v1.9.0.ota.img` from the [latest release](https://github.com/datel-os/datel-os/releases/latest).
+2. Copy it to the printer under the name the stock updater expects (version `1.9.0` becomes `V9.1.9.0`):
 
    ```bash
-   scp datel-os-v1.8.0.ota.img root@<printer-ip>:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.8.0.img
+   scp datel-os-v1.9.0.ota.img root@<printer-ip>:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.9.0.img
    ```
 
 3. Let the stock updater write it:
 
    ```bash
-   ssh root@<printer-ip> /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.8.0.img
+   ssh root@<printer-ip> /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.9.0.img
    ```
 
 4. Power the printer off and on. Datel OS starts as a trial. Open `http://<printer-ip>/`; if Klipper reports that the MCU is shut down, run `FIRMWARE_RESTART` once. Leave the bed empty: the first start measures the zero of its load cells and restarts Klipper.
