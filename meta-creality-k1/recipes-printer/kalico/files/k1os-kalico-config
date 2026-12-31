@@ -12,6 +12,8 @@ import glob, os, re, shutil, sys
 
 CFG = os.environ.get("K1OS_CONFIG_DIR", "/usr/data/k1os/printer_data/config")
 MARK = os.path.join(CFG, ".k1os-kalico")
+# There until k1os-first-tare has measured the load cells and saved their tare.
+TARE_PENDING = os.path.join(CFG, ".k1os-tare-pending")
 FRAG = os.environ.get("K1OS_KALICO_FRAGMENT", "/etc/k1os/k1os_kalico.cfg")
 
 DROP_SECTIONS = {"prtouch_v2", "bl24c16f", "mcu rpi", "mcu leveling_mcu",
@@ -30,12 +32,11 @@ SEED_SAVE_CONFIG = {
     "input_shaper": (("shaper_type_x", "ei"), ("shaper_freq_x", "42.2"),
                      ("shaper_type_y", "mzv"), ("shaper_freq_y", "53.2")),
     # HX711 + Creality strain gauges: counts per gram varies a few percent
-    # between printers (it only scales the trigger force), the tare just sets
-    # the gram readout; the probe tares itself before every measurement.
-    # The tare is one value per gauge, in the order of dout_pins.
-    "load_cell_probe": (("counts_per_gram", "116.71463"),
-                        ("reference_tare_counts",
-                         "422186, 422186, 422185, 422185")),
+    # between printers (it only scales the trigger force). The reference tare
+    # is every printer's own: with another printer's the probe reads tens of
+    # kilograms on an empty bed and force_safety_limit stops the homing. So it
+    # is not seeded; k1os-first-tare measures it (TARE_PENDING).
+    "load_cell_probe": (("counts_per_gram", "116.71463"),),
 }
 # Strain gauges under the K1 bed (dout_pins in k1os_kalico.cfg)
 LOAD_CELL_CHANNELS = 4
@@ -341,6 +342,8 @@ def main():
             sub_file(os.path.join(CFG, f), [(r"printer\.custom_macro\.", "printer['gcode_macro _K1OS_PARAMS'].")])
     add_override_includes(os.path.join(CFG, "printer.cfg"))
     add_sensor_debounce(os.path.join(CFG, "printer.cfg"))
+    if "reference_tare_counts" not in open(os.path.join(CFG, "printer.cfg")).read():
+        open(TARE_PENDING, "w").close()
     open(MARK, "w").write(bak + "\n")
     print("k1os-kalico-config: converted, backup in " + bak)
     return 0

@@ -1,0 +1,14 @@
+[Unit]
+Description=Datel OS: measure the load cells' tare once after the installation
+Requires=usr-data.mount
+After=usr-data.mount k1os-kalico-config.service klipper.service moonraker.service
+# The converter leaves it when the configuration has no tare; gone once saved.
+ConditionPathExists=/usr/data/k1os/printer_data/config/.k1os-tare-pending
+
+[Service]
+# Not oneshot: it waits for Klipper as long as it takes, and nothing waits for it.
+Type=simple
+ExecStart=/usr/libexec/k1os/first-tare
+
+[Install]
+WantedBy=multi-user.target
