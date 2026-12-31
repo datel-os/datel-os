@@ -75,7 +75,7 @@ Things to know when changing it: the codec's memory is cached in the program, so
 ## Pitfalls known up front
 
 - The bootloader passes `init=/linuxrc`; the image links it to `/sbin/init`.
-- The bootloader selects the display type with `lcm_id=<n>` on the command line. The reference printer has `lcm_id=3` (ST7701 "tjc"); five more panel variants exist.
+- The bootloader selects the display type with `lcm_id=<n>` on the command line. The reference printer has `lcm_id=3` (ST7701 "tjc"), the K1 SE 1 (GC9503CV); the kernel knows these two, four more exist.
 - Partition `mmcblk0p9` is the writable overlay of stock and holds the user's stock modifications. Datel OS never mounts it.
 - The RTOS of the third core (`zero.bin`, partitions p3/p4) is closed and shows the boot logo. `tools/rtos-splash.py` can replace the logo JPEGs inside a copy of the partition with the Datel OS logo; write the result only to the Datel OS slot and keep the original.
 - The Wi-Fi firmware is `cyfmac43430` from linux-firmware; the NVRAM is the AP6212A file from the Ingenic SDK and stock (`ccode=CN`), installed as `brcmfmac43430-sdio.creality,k1.txt`. The regulatory database is in the image, so the kernel uses the country from `wpa_supplicant.conf`.

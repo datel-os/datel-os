@@ -4,7 +4,7 @@ Datel OS is written over SSH into the eMMC slot the printer is not running from.
 
 ## Before you start
 
-- A K1 with mainboard CR4CU220812S11 or S12 running stock firmware 1.3.x. Verified on one printer; see [Limitations](LIMITATIONS.md).
+- A K1 with mainboard CR4CU220812S11 or S12 running stock firmware 1.3.x, or a K1C or K1 SE, see [below](#k1c-and-k1-se). Verified on one K1; see [Limitations](LIMITATIONS.md).
 - Root over SSH on stock. Creality publishes the root password in its rooting guide; Datel OS keeps the same root password, so `ssh root@<ip>` with it works on both slots. The scripts run without a prompt, so copy your key once; Datel OS takes it over from `/usr/data/k1os/ssh/authorized_keys`:
 
 ```bash
@@ -13,6 +13,19 @@ ssh-copy-id -i ~/.ssh/k1_printer_ecdsa.pub root@<ip>
 
 - The release files (`gh release download vX.Y.Z -R datel-os/datel-os -D dl/`, then `shasum -a 256 -c SHA256SUMS` in `dl/`) or your own build, see [DEVELOPMENT.md](DEVELOPMENT.md).
 - The printer must not be printing. `tools/flash-slot2.sh` refuses to write while a print runs or is paused, and also when it cannot find out: it asks Moonraker, which Datel OS runs and stock does not unless you added it. From such a stock, put `IDLE=1` in front of the write command to say that nothing prints.
+
+### K1C and K1 SE
+
+Experimental: read [Limitations](LIMITATIONS.md) first. The same files serve all three printers. The difference is the slot: stock 1.3.5.22 on these two usually runs from **slot 2**. Look:
+
+```bash
+ssh root@<ip> cat /proc/cmdline
+```
+
+- `root=/dev/mmcblk0p8`: stock runs from slot 2. Put `SLOT=1` in front of every `tools/flash-slot2.sh` command below, and back up p6 and p8 besides the partitions named below.
+- `root=/dev/mmcblk0p7`: stock runs from slot 1, as on the K1. Nothing changes.
+
+The script refuses to write the slot that is running. Where this guide says that stock is in slot 1, read the other slot. The `.ota.img` package has not been tried on these printers.
 
 ### Back up the eMMC
 
@@ -79,7 +92,7 @@ What the trial boot does not cover: a kernel that hangs before the first service
 - The IP address may change. Datel OS identifies itself to the DHCP server with the MAC address, like stock, but routers differ. Find the printer by its host name `datel` or by the Moonraker port 7125.
 - Wi-Fi settings are copied from stock on the first start (`/usr/data/wpa_supplicant.conf` to `/usr/data/k1os/`). Later changes do not propagate between the systems.
 - Mainsail is at `http://<ip>/`. The camera and the printer name are registered automatically.
-- **Klipper:** the stock configuration is converted to Kalico once and the three MCUs get the open firmware on the first cold start, about 10 s. After a warm restart from stock the main MCU stays in shutdown; one `FIRMWARE_RESTART` fixes it. Calibration and fans are described in [KALICO.md](KALICO.md).
+- **Klipper:** the stock configuration is converted to Kalico once and the three MCUs get the open firmware on the first cold start, about 10 s. After a warm restart from stock the main MCU stays in shutdown; one `FIRMWARE_RESTART` fixes it. When Klipper is ready for the first time, `k1os-first-tare` measures the zero of the load cells under the bed and saves it, which restarts Klipper once more: leave the bed empty until then. Homing before that stops with "reference_tare_counts not calibrated". Calibration and fans are described in [KALICO.md](KALICO.md).
 - **Slicer:** add `TIMELAPSE_TAKE_FRAME` to the layer change G-code if you want timelapses, see [CAMERA.md](CAMERA.md). OrcaSlicer's device tab needs the camera "K1 (snapshots)".
 
 ## Datel OS in both slots

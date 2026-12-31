@@ -15,6 +15,8 @@ Our code, recipes, scripts, documentation and artwork are under the MIT license 
 | Wi-Fi firmware `brcmfmac43430-sdio.bin` | linux-firmware license (binary) | linux-firmware |
 | AP6212A NVRAM | vendor calibration data, no stated license | Ingenic SDK / stock firmware |
 | Four fixes (error answers of Tornado, long uploads, updates during a calibration, bouncing filament sensors) | MIT | after [peva3/K1C-Next-Gen](https://github.com/peva3/K1C-Next-Gen), a fork of Datel OS |
+| The K1 SE's panel in the kernel's st7701 driver | GPL-2.0 | peva3, [K1C-Next-Gen](https://github.com/peva3/K1C-Next-Gen), taken into [datel-os/k1-linux](https://github.com/datel-os/k1-linux/pull/42) |
+| The load cells' tare on the first start (`k1os-first-tare`) | MIT | after the same project |
 | Yocto poky, meta-openembedded | MIT and per-package licenses | upstream |
 
 Neither the image nor a release contains the stock bootloader (SPL, U-Boot), the RTOS `zero.bin` of the third core, or the contents of partition `mmcblk0p9`. Nothing is taken from the unlicensed pellcorp/creality repository.
