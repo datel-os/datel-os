@@ -27,7 +27,7 @@ SRC_URI[lvgl.sha256sum] = "4933becfd3603b29158a5d04138139582836ef2bc17beb6c39dcc
 # framebuffer that is not shown (no tearing; it needs the kernel's two pages,
 # and with one page it draws as before), a scrolled list in half the time,
 # and networks set up for WPA3
-SRCREV_ui = "0cb6a520c5e6293771ada82d0009b0e65fe9884c"
+SRCREV_ui = "2628a65fb57599427a0616946c9b96c2cd4b10b5"
 SRCREV_FORMAT = "ui"
 PV = "0.5+git${SRCPV}"
 S = "${WORKDIR}/git"

@@ -9,6 +9,7 @@ LIC_FILES_CHKSUM = "file://COPYING;md5=1ebbd3e34237af26da5dc08a4e440464"
 SRC_URI = "git://github.com/pellcorp/kalico.git;protocol=https;branch=nov2026 \
            file://klipper.service \
            file://k1os_kalico.cfg \
+           file://pause_resume.cfg \
            file://k1os-kalico-config \
            file://k1os-kalico-config.service \
            file://0001-plan-4-s-and-send-steps-3-s-ahead.patch \
@@ -67,10 +68,12 @@ do_install() {
     install -m 0644 ${WORKDIR}/klipper.service ${WORKDIR}/k1os-kalico-config.service ${D}${systemd_system_unitdir}/
     install -m 0755 ${WORKDIR}/k1os-kalico-config ${D}${libexecdir}/k1os/kalico-config
     install -m 0644 ${WORKDIR}/k1os_kalico.cfg ${D}${sysconfdir}/k1os/k1os_kalico.cfg
+    install -d ${D}${datadir}/k1os
+    install -m 0644 ${WORKDIR}/pause_resume.cfg ${D}${datadir}/k1os/pause_resume.cfg
 }
 
 FILES:${PN}-common = "${KLIPPER_DIR}/config ${KLIPPER_DIR}/docs \
-    ${libexecdir}/k1os ${sysconfdir}/k1os ${systemd_system_unitdir}/k1os-kalico-config.service"
+    ${libexecdir}/k1os ${sysconfdir}/k1os ${datadir}/k1os ${systemd_system_unitdir}/k1os-kalico-config.service"
 FILES:${PN} += "${KLIPPER_DIR}/klippy ${systemd_system_unitdir}/klipper.service"
 
 RDEPENDS:${PN}-common = "k1os-base python3-core python3-shell k1-mcu-firmware"
