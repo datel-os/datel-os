@@ -120,3 +120,21 @@ Version 1.6.3 is 1.6.2 with a faster line to the main MCU, so that phase correct
 * **MCU firmware updates reach the MCUs again.** Creality's bootloaders listen only for about 15 s after power-on, and since the open bootloader `k1os-mcu-update` comes too late for that: no MCU firmware change had reached the reference printer by a power cycle. The firmware now names its version in its data dictionary (`BOARD_FW_VERSION`), and `k1os-mcu-update` asks the running application for it; when it differs from the release's image, or is missing, the application gets Klipper's `reset` command and the bootloader takes the new image. The nozzle and bed firmware went up to 228 and 223 for that, with no other change.
 
 What ran before this release, on 10 December 2026, on a local build of 1.6.2 with the new main MCU rate and `fallback_baud` (the update's `reset` path apart): the MCU was flashed by hand (reset command, then `mcu-flash`), connected at 921600, and a print of 2 h 34 min with phase correction on X and Y **completed**: 129 MB to the main MCU, 0 invalid bytes and 185 retransmitted (0.0001 %), no stall and no error line. The same file had died at its third layer on 1.6.1. The update by `reset` was tested against zklippy's fake MCU (dictionary read, an older version reset, a current one left alone), not on the printer: the release test on the printer is its first run there.
+
+## 1.7.0
+
+Version 1.7.0 is 1.6.3 with a new kernel, WPA3, and prints that survive the end of the filament:
+* **Filament runout.** Own `PAUSE`, `RESUME`, `LOAD_MATERIAL` and `QUIT_MATERIAL` in `/usr/share/k1os/pause_resume.cfg` replace the stock ones, also in a configuration converted earlier. The print uses up the filament in the tube, pauses with a dialog, and the new filament pushes the rest out. A second `RESUME` while the nozzle heats does nothing; it ended the prints of 9 and 10 December 2026. After loading there are 20 s to clean the nozzle, and a print does not start without filament unless told to. See [KALICO.md](KALICO.md).
+* **Phase correction** fades out when the line to the MCU cannot carry its steps, and the first batch of steps after a standstill is short: 1.6.3 could end a start from a standstill with `Timer too close`.
+* **Linux 7.3.10** (from 6.18.66).
+* **WPA3.** wpa_supplicant 2.12.2, and the screen saves a network that offers WPA3 for it, with WPA2 to fall back on where the access point has both.
+* **The screen** draws without tearing and scrolls twice as fast (61 to 32 ms a frame).
+* **The extruder** is back on its run current at the start of a print; loading filament left it at 0.28 A.
+* zklippy has two fixes Kalico made on 22 November 2026, for the step queue and for trsync timeouts.
+
+What ran before this release:
+* A print of 2 h 21 min on Linux 7.3.10 (22 December 2026), and an earlier image with WPA3 passed the release checks and connected with WPA3 alone.
+* A real runout, with the filament used up, loaded and resumed to the end of the print (13 December 2026, on 1.6.3). The check at the start of a print and the time to clean the nozzle came after it and ran against the fake MCUs only.
+* The link guard on the printer in cold moves (20 December 2026).
+
+**No print has run on these sources together.** Their image was not built before the release; the release test on the printer is its first start.

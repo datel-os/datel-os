@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Datel OS — open firmware for the Creality K1</title>
-<meta name="description" content="Datel OS replaces the Creality K1's stock system with open firmware built from source: Linux 6.18, Klipper with open MCU firmware, the touch screen, Mainsail and a hardware-encoded camera.">
+<meta name="description" content="Datel OS replaces the Creality K1's stock system with open firmware built from source: Linux 7.3, Klipper with open MCU firmware, the touch screen, Mainsail and a hardware-encoded camera.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%20%20%3C%21--%20Datel%20OS%3A%20a%20woodpecker%2C%20head%20on%2C%20beak%20to%20the%20right%20--%3E%20%20%3Ctitle%3EDatel%20OS%3C/title%3E%20%20%3Cpath%20d%3D%22M30%206c-6%200-9%203-9%203l3%209c-2%204-2%209%200%2013%203%207%209%2012%2012%2019h6c-3-8-1-14%202-20%202-4%202-10-1-15h-3c-1-4-4-9-10-9z%22%20fill%3D%22%231c1c1c%22/%3E%20%20%3Cpath%20d%3D%22M21%209c3-4%2010-5%2014-1%202%202%202%205%200%207-4-1-9-1-12%201z%22%20fill%3D%22%23d7263d%22/%3E%20%20%3Cpath%20d%3D%22M34%2011l20%207-20%205z%22%20fill%3D%22%23f2b705%22/%3E%20%20%3Ccircle%20cx%3D%2229%22%20cy%3D%2214%22%20r%3D%222.6%22%20fill%3D%22%23ffffff%22/%3E%20%20%3Ccircle%20cx%3D%2229.8%22%20cy%3D%2214%22%20r%3D%221.2%22%20fill%3D%22%231c1c1c%22/%3E%20%20%3Cpath%20d%3D%22M27%2031c2%203%205%206%207%2010%202-2%202-6%201-9z%22%20fill%3D%22%23ffffff%22%20opacity%3D%22.9%22/%3E%3C/svg%3E">
 <meta property="og:title" content="Datel OS">
 <meta property="og:description" content="Open firmware for the Creality K1, built from source.">
@@ -184,7 +184,7 @@
           <a class="btn primary" href="https://github.com/datel-os/datel-os/releases/latest">Download</a>
           <a class="btn" href="#install">How to install</a>
         </div>
-        <div class="meta">Latest: <b>1.6.3</b> · Linux 6.18 · MIT and GPL</div>
+        <div class="meta">Latest: <b>1.7.0</b> · Linux 7.3 · MIT and GPL</div>
       </div>
       <svg class="hero-logo" viewBox="0 0 64 64" role="img" aria-label="Datel OS logo: a woodpecker"><path d="M30 6c-6 0-9 3-9 3l3 9c-2 4-2 9 0 13 3 7 9 12 12 19h6c-3-8-1-14 2-20 2-4 2-10-1-15h-3c-1-4-4-9-10-9z" fill="#1c1c1c"/>
   <path d="M21 9c3-4 10-5 14-1 2 2 2 5 0 7-4-1-9-1-12 1z" fill="#d7263d"/>
@@ -202,7 +202,7 @@
       <div class="grid">
         <div class="card">
           <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg></div>
-          <h3>Linux 6.18</h3>
+          <h3>Linux 7.3</h3>
           <p>A current kernel for the Ingenic X2000, developed in the open on upstream's drivers.</p>
         </div>
         <div class="card">
@@ -275,16 +275,16 @@
       <div class="steps">
         <div class="step">
           <h3>Download the package</h3>
-          <p>Get <code>datel-os-v1.6.3.ota.img</code> from the <a href="https://github.com/datel-os/datel-os/releases/latest">latest release</a>.</p>
+          <p>Get <code>datel-os-v1.7.0.ota.img</code> from the <a href="https://github.com/datel-os/datel-os/releases/latest">latest release</a>.</p>
         </div>
         <div class="step">
           <h3>Copy it to the printer</h3>
-          <p>Under the name the stock updater expects; version <code>1.6.3</code> becomes <code>V9.1.6.3</code>.</p>
-          <pre>scp datel-os-v1.6.3.ota.img root@&lt;printer-ip&gt;:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.6.3.img</pre>
+          <p>Under the name the stock updater expects; version <code>1.7.0</code> becomes <code>V9.1.7.0</code>.</p>
+          <pre>scp datel-os-v1.7.0.ota.img root@&lt;printer-ip&gt;:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.7.0.img</pre>
         </div>
         <div class="step">
           <h3>Let the stock updater write it</h3>
-          <pre>ssh root@&lt;printer-ip&gt; /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.6.3.img</pre>
+          <pre>ssh root@&lt;printer-ip&gt; /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.7.0.img</pre>
         </div>
         <div class="step">
           <h3>Power the printer off and on</h3>
