@@ -213,7 +213,7 @@ notes() {
     while [ -n "$public" ] && [ -n "$prev" ] && ! grep -q "refs/tags/$prev\$" <<< "$public"; do
         prev=$(git -C "$HERE" describe --tags --abbrev=0 "$prev^" 2>/dev/null || true)
     done
-    echo "Datel OS images for the Creality K1 and, experimental, the K1C and K1 SE (Ingenic X2000), built from commit $sha."
+    echo "Datel OS images for the Creality K1 and, experimental, the K1C, K1 SE, K1 Max and K1 Max SE (Ingenic X2000), built from commit $sha."
     echo
     echo "| File | Contents |"
     echo "|---|---|"

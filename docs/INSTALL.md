@@ -4,7 +4,7 @@ Datel OS is written over SSH into the eMMC slot the printer is not running from.
 
 ## Before you start
 
-- A K1 with mainboard CR4CU220812S11 or S12 running stock firmware 1.3.x, or a K1C or K1 SE, see [below](#k1c-and-k1-se). Verified on one K1; see [Limitations](LIMITATIONS.md).
+- A K1 with mainboard CR4CU220812S11 or S12 running stock firmware 1.3.x, or a K1C or K1 SE, see [below](#k1c-and-k1-se), or a K1 Max or K1 Max SE, see [below](#k1-max-and-k1-max-se). Verified on one K1; see [Limitations](LIMITATIONS.md).
 - Root over SSH on stock. Creality publishes the root password in its rooting guide; Datel OS keeps the same root password, so `ssh root@<ip>` with it works on both slots. The scripts run without a prompt, so copy your key once; Datel OS takes it over from `/usr/data/k1os/ssh/authorized_keys`:
 
 ```bash
@@ -16,7 +16,7 @@ ssh-copy-id -i ~/.ssh/k1_printer_ecdsa.pub root@<ip>
 
 ### K1C and K1 SE
 
-Experimental: read [Limitations](LIMITATIONS.md) first. The same files serve all three printers. The difference is the slot: stock 1.3.5.22 on these two usually runs from **slot 2**. Look:
+Experimental: read [Limitations](LIMITATIONS.md) first. The same files serve all these printers. The difference is the slot: stock 1.3.5.22 on these two usually runs from **slot 2**. Look:
 
 ```bash
 ssh root@<ip> cat /proc/cmdline
@@ -26,6 +26,22 @@ ssh root@<ip> cat /proc/cmdline
 - `root=/dev/mmcblk0p7`: stock runs from slot 1, as on the K1. Nothing changes.
 
 The script refuses to write the slot that is running. Where this guide says that stock is in slot 1, read the other slot. The `.ota.img` package has not been tried on these printers.
+
+### K1 Max and K1 Max SE
+
+Experimental, and **nobody has started Datel OS on either yet**. The files are the same. What the configuration takes from the printer's stock files: the 300 mm bed with its mesh, the wipe pad, belts, limits, the bed heater. What cannot be known from them is how the load cells of the larger bed answer. So, on the first start:
+
+1. Find the slot as [above](#k1c-and-k1-se), back up, write, restart. Take everything off the bed: the load cells' zero is measured on the first start.
+2. If the screen stays dark, the panel is one Datel OS does not know. Go on in Mainsail, and tell us the `lcm_id` in `cat /proc/cmdline`.
+3. In Mainsail's console run `LOAD_CELL_DIAGNOSTIC`: all four gauges have to give samples without errors. Then `LOAD_CELL_READ`, once with the bed empty and once while you press on it with a finger. The force has to change by hundreds of grams; the probe stops on a change in either direction. **If it does not change, do not home the printer.**
+4. Put your hand on the power switch and run `G28`. The nozzle comes to the bed at 3 mm/s and has to stop and lift at the first touch. If it keeps pushing, switch the printer off.
+5. Calibrate the load cells with a known weight, `SHAPER_CALIBRATE`, then print something small and watch the first layer ([calibration](KALICO.md#calibration)): the shaper values the printer starts with are a K1's.
+
+A K1 Max on which 1.8.0 or older was tried keeps the configuration made then, which homes Z at 10 mm/s and takes the bed for a 220 mm one. Move it away before the first homing and restart; it is made anew from the stock files:
+
+```bash
+ssh root@<ip> mv /usr/data/k1os/printer_data/config /usr/data/k1os/printer_data/config.old
+```
 
 ### Back up the eMMC
 

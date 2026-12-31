@@ -156,3 +156,20 @@ What ran before this release, on 31 December 2026:
 * On K1C-Next-Gen, by peva3: homing, mesh, input shaper, PID, screen and touch on a K1C and a K1 SE.
 
 **Datel OS has not run on a K1C or a K1 SE, no print has run on either, and none has run on these sources on the K1.** The release test on the K1 is their first start.
+
+## 1.9.0
+
+Version 1.9.0 is 1.8.0 with a configuration for two more printers, **the K1 Max and the K1 Max SE, experimental**. Nobody has started Datel OS on either.
+* The mesh and the point where Z is probed follow the printer's own bed, 300 mm instead of 220 mm.
+* Z homes at the probe's 3 mm/s. The K1 Max's stock file has a Z homing speed of its own, 10 mm/s, which won over it: with 1.8.0 a K1 Max would have come down on its bed three times as fast.
+* No probing move aims more than 5 mm below the bed; the K1 Max's stock file allows 10.
+
+What Creality's stock firmware 1.3.x says about the two: the same MCU firmware as the K1, K1C and K1 SE, the same wiring of the four strain gauges in another order, thresholds for the probe two to three times as high, and a lidar that is a USB device of its own, which Datel OS does not use. Which panel they have it does not say: the bootloader asks the panel.
+
+Nothing changes on a K1, a K1C or a K1 SE, and a printer that already runs Datel OS keeps its configuration.
+
+What ran before this release, on 31 December 2026:
+* The stock configurations of the K1, K1C, K1 SE, K1 Max (both gearings) and K1 Max SE through the converter and zklippy against simulated MCUs with a simulated bed: the tare measured and saved, homing, the start of a print with wiping and mesh; and, except for the second gearing, pause, resume, a runout with loading, cancel.
+* The converter alone on all eleven stock configurations of these printers.
+
+**The simulation says nothing about how a K1 Max's load cells answer,** so the first homing there is a test: see [INSTALL.md](INSTALL.md#k1-max-and-k1-max-se).

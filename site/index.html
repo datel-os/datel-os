@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Datel OS — open firmware for the Creality K1, K1C and K1 SE</title>
+<title>Datel OS — open firmware for the Creality K1 family</title>
 <meta name="description" content="Datel OS replaces the Creality K1's stock system with open firmware built from source: Linux 7.3, Klipper with open MCU firmware, the touch screen, Mainsail and a hardware-encoded camera.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%20%20%3C%21--%20Datel%20OS%3A%20a%20woodpecker%2C%20head%20on%2C%20beak%20to%20the%20right%20--%3E%20%20%3Ctitle%3EDatel%20OS%3C/title%3E%20%20%3Cpath%20d%3D%22M30%206c-6%200-9%203-9%203l3%209c-2%204-2%209%200%2013%203%207%209%2012%2012%2019h6c-3-8-1-14%202-20%202-4%202-10-1-15h-3c-1-4-4-9-10-9z%22%20fill%3D%22%231c1c1c%22/%3E%20%20%3Cpath%20d%3D%22M21%209c3-4%2010-5%2014-1%202%202%202%205%200%207-4-1-9-1-12%201z%22%20fill%3D%22%23d7263d%22/%3E%20%20%3Cpath%20d%3D%22M34%2011l20%207-20%205z%22%20fill%3D%22%23f2b705%22/%3E%20%20%3Ccircle%20cx%3D%2229%22%20cy%3D%2214%22%20r%3D%222.6%22%20fill%3D%22%23ffffff%22/%3E%20%20%3Ccircle%20cx%3D%2229.8%22%20cy%3D%2214%22%20r%3D%221.2%22%20fill%3D%22%231c1c1c%22/%3E%20%20%3Cpath%20d%3D%22M27%2031c2%203%205%206%207%2010%202-2%202-6%201-9z%22%20fill%3D%22%23ffffff%22%20opacity%3D%22.9%22/%3E%3C/svg%3E">
 <meta property="og:title" content="Datel OS">
-<meta property="og:description" content="Open firmware for the Creality K1, K1C and K1 SE, built from source.">
+<meta property="og:description" content="Open firmware for the Creality K1 family, built from source.">
 <style>
   :root {
     --bg: #0e0e10;
@@ -177,14 +177,14 @@
   <div class="hero">
     <div class="wrap">
       <div>
-        <div class="eyebrow">Open firmware for the Creality K1 · K1C and K1 SE experimental</div>
+        <div class="eyebrow">Open firmware for the Creality K1 · K1C, K1 SE, K1 Max and K1 Max SE experimental</div>
         <h1>Your K1,<br><span>built from source.</span></h1>
         <p class="lead">Datel OS replaces the printer's stock system with an open one: a current Linux kernel, Klipper with open firmware on every microcontroller, the touch screen, Mainsail and a hardware-encoded camera. Stock stays on the printer as the way back.</p>
         <div class="cta">
           <a class="btn primary" href="https://github.com/datel-os/datel-os/releases/latest">Download</a>
           <a class="btn" href="#install">How to install</a>
         </div>
-        <div class="meta">Latest: <b>1.8.0</b> · Linux 7.3 · MIT and GPL</div>
+        <div class="meta">Latest: <b>1.9.0</b> · Linux 7.3 · MIT and GPL</div>
       </div>
       <svg class="hero-logo" viewBox="0 0 64 64" role="img" aria-label="Datel OS logo: a woodpecker"><path d="M30 6c-6 0-9 3-9 3l3 9c-2 4-2 9 0 13 3 7 9 12 12 19h6c-3-8-1-14 2-20 2-4 2-10-1-15h-3c-1-4-4-9-10-9z" fill="#1c1c1c"/>
   <path d="M21 9c3-4 10-5 14-1 2 2 2 5 0 7-4-1-9-1-12 1z" fill="#d7263d"/>
@@ -275,16 +275,16 @@
       <div class="steps">
         <div class="step">
           <h3>Download the package</h3>
-          <p>Get <code>datel-os-v1.8.0.ota.img</code> from the <a href="https://github.com/datel-os/datel-os/releases/latest">latest release</a>.</p>
+          <p>Get <code>datel-os-v1.9.0.ota.img</code> from the <a href="https://github.com/datel-os/datel-os/releases/latest">latest release</a>.</p>
         </div>
         <div class="step">
           <h3>Copy it to the printer</h3>
-          <p>Under the name the stock updater expects; version <code>1.8.0</code> becomes <code>V9.1.8.0</code>.</p>
-          <pre>scp datel-os-v1.8.0.ota.img root@&lt;printer-ip&gt;:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.8.0.img</pre>
+          <p>Under the name the stock updater expects; version <code>1.9.0</code> becomes <code>V9.1.9.0</code>.</p>
+          <pre>scp datel-os-v1.9.0.ota.img root@&lt;printer-ip&gt;:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.9.0.img</pre>
         </div>
         <div class="step">
           <h3>Let the stock updater write it</h3>
-          <pre>ssh root@&lt;printer-ip&gt; /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.8.0.img</pre>
+          <pre>ssh root@&lt;printer-ip&gt; /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.9.0.img</pre>
         </div>
         <div class="step">
           <h3>Power the printer off and on</h3>
@@ -300,7 +300,7 @@
         <div class="note">
           <h3>You need</h3>
           <ul>
-            <li>A Creality K1 with mainboard CR4CU220812S11 or S12, stock firmware 1.3.x; or, experimental, a <a href="https://github.com/datel-os/datel-os/blob/main/docs/INSTALL.md#k1c-and-k1-se">K1C or K1 SE</a></li>
+            <li>A Creality K1 with mainboard CR4CU220812S11 or S12, stock firmware 1.3.x; or, experimental, a <a href="https://github.com/datel-os/datel-os/blob/main/docs/INSTALL.md#k1c-and-k1-se">K1C or K1 SE</a>, or a <a href="https://github.com/datel-os/datel-os/blob/main/docs/INSTALL.md#k1-max-and-k1-max-se">K1 Max or K1 Max SE</a></li>
             <li>Root access over SSH (Creality's rooting guide gives the password)</li>
             <li>A backup of the stock eMMC — <a href="https://github.com/datel-os/datel-os/blob/main/docs/INSTALL.md#back-up-the-emmc">how</a></li>
           </ul>
@@ -308,8 +308,8 @@
         <div class="note warn">
           <h3>Good to know</h3>
           <ul>
-            <li>Tested on one printer, a K1. The K1C and K1 SE ran on <a href="https://github.com/peva3/K1C-Next-Gen">K1C-Next-Gen</a>, a fork, without a print so far</li>
-            <li>The screen works with the panels of the K1, K1C (<code>lcm_id=3</code>) and K1 SE (<code>lcm_id=1</code>); on another it stays dark, Mainsail works</li>
+            <li>Tested on one printer, a K1. The K1C and K1 SE ran on <a href="https://github.com/peva3/K1C-Next-Gen">K1C-Next-Gen</a>, a fork, without a print so far. On a K1 Max or K1 Max SE nobody has started it yet: the first homing there is a test, with a hand at the power switch</li>
+            <li>The screen works with the panels of the K1, K1C (<code>lcm_id=3</code>) and K1 SE (<code>lcm_id=1</code>); which one a K1 Max has is not known. On another it stays dark, Mainsail works</li>
             <li>All details: <a href="https://github.com/datel-os/datel-os/blob/main/docs/LIMITATIONS.md">limitations</a>, <a href="https://github.com/datel-os/datel-os/blob/main/docs/INSTALL.md">full install guide</a></li>
           </ul>
         </div>
