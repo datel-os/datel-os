@@ -156,7 +156,7 @@ check_zklippy_src() {  # the source of the commit the recipe names, license incl
     prefix="zklippy-${rev:0:12}/"
     list=$(tar -tzf "$ZKLIPPY_SRC_NAME") || die "$ZKLIPPY_SRC_NAME is not a gzip tar"
     for f in COPYING build.zig src/main.zig; do
-        echo "$list" | grep -qx "$prefix$f" || die "$ZKLIPPY_SRC_NAME has no $prefix$f (SRCREV $rev)"
+        grep -qxF "$prefix$f" <<< "$list" || die "$ZKLIPPY_SRC_NAME has no $prefix$f (SRCREV $rev)"
     done
     echo "  $ZKLIPPY_SRC_NAME: $(echo "$list" | grep -vc '/$') files of zklippy ${rev:0:12}"
 }
@@ -169,7 +169,7 @@ check_ui_src() {  # datel-ui's source of the commit the recipe names, license in
     prefix="datel-ui-${rev:0:12}/"
     list=$(tar -tzf "$UI_SRC_NAME") || die "$UI_SRC_NAME is not a gzip tar"
     for f in COPYING build.zig src/main.zig; do
-        echo "$list" | grep -qx "$prefix$f" || die "$UI_SRC_NAME has no $prefix$f (SRCREV_ui $rev)"
+        grep -qxF "$prefix$f" <<< "$list" || die "$UI_SRC_NAME has no $prefix$f (SRCREV_ui $rev)"
     done
     echo "  $UI_SRC_NAME: $(echo "$list" | grep -vc '/$') files of datel-ui ${rev:0:12}"
 }
