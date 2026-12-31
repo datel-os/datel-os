@@ -230,28 +230,36 @@ def add_extruder_run_current(path):
           "run current" % path)
 
 
-# The main MCU's rate, written by the k1-mcu-firmware recipe from the firmware's
-# own configuration. printer.cfg's [mcu] section (from the stock file) says
-# 230400; the include has to come after it to override it, so it goes into
-# printer.cfg, before the SAVE_CONFIG block. A wildcard, as above: the other
-# slot may hold a release whose firmware still runs at 230400, and a Klipper
-# host there must not see the file.
-MCU_BAUD_INCLUDE = "/usr/share/k1os/mcu_baud*.cfg"
+# Files under /usr/share/k1os that have to come after everything printer.cfg says
+# or includes, because they override it; so they are included from printer.cfg,
+# before the SAVE_CONFIG block, each with the lines that go before it. Wildcards,
+# as above: the other slot may hold a release without the file.
+#
+# mcu_baud is the main MCU's rate, written by the k1-mcu-firmware recipe from
+# the firmware's own configuration (printer.cfg's [mcu], from the stock file,
+# says 230400); a release whose firmware still runs at 230400 must not see it.
+OVERRIDES = (
+    ("/usr/share/k1os/mcu_baud*.cfg",
+     "# Added by kalico-config: the main MCU's rate, which the firmware of\n"
+     "# this release sets (it overrides the baud of [mcu] above).\n"),
+    ("/usr/share/k1os/pause_resume*.cfg",
+     "# Added by kalico-config: PAUSE and RESUME of Datel OS, in place of those\n"
+     "# in gcode_macro.cfg, and the dialog when the filament runs out.\n"),
+)
 SAVE_CONFIG_MARK = "#*# <---------------------- SAVE_CONFIG ---------------------->"
 
 
-def add_mcu_baud_include(path):
-    """Add the include of the main MCU's rate to printer.cfg, before the
+def add_override_includes(path):
+    """Add the includes of OVERRIDES that printer.cfg lacks, before the
     SAVE_CONFIG block. A name that is there in any form, also commented out
     by hand, is left alone."""
-    if not os.path.exists(path) or not glob.glob(MCU_BAUD_INCLUDE):
+    if not os.path.exists(path):
         return
     text = open(path).read()
-    if MCU_BAUD_INCLUDE in text:
+    names = [n for n, _ in OVERRIDES if glob.glob(n) and n not in text]
+    if not names:
         return
-    add = ("# Added by kalico-config: the main MCU's rate, which the firmware of\n"
-           "# this release sets (it overrides the baud of [mcu] above).\n"
-           "[include %s]\n" % MCU_BAUD_INCLUDE)
+    add = "\n".join(c + "[include %s]\n" % n for n, c in OVERRIDES if n in names)
     at = text.find(SAVE_CONFIG_MARK)
     if at < 0:
         new = text.rstrip("\n") + "\n\n" + add
@@ -263,7 +271,7 @@ def add_mcu_baud_include(path):
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, path)
-    print("k1os-kalico-config: %s now includes %s" % (path, MCU_BAUD_INCLUDE))
+    print("k1os-kalico-config: %s now includes %s" % (path, ", ".join(names)))
 
 
 def main():
@@ -271,7 +279,7 @@ def main():
         split_tare(os.path.join(CFG, "printer.cfg"))
         add_later_includes(os.path.join(CFG, "k1os_kalico.cfg"))
         add_extruder_run_current(os.path.join(CFG, "k1os_kalico.cfg"))
-        add_mcu_baud_include(os.path.join(CFG, "printer.cfg"))
+        add_override_includes(os.path.join(CFG, "printer.cfg"))
         return 0
     if not os.path.exists(os.path.join(CFG, "printer.cfg")):
         print("k1os-kalico-config: no printer.cfg yet", file=sys.stderr)
@@ -300,7 +308,7 @@ def main():
         if f.endswith(".cfg") and f not in ("printer.cfg", "k1os_kalico.cfg") and not f.startswith("printer-"):
             drop_sections_in(os.path.join(CFG, f))
             sub_file(os.path.join(CFG, f), [(r"printer\.custom_macro\.", "printer['gcode_macro _K1OS_PARAMS'].")])
-    add_mcu_baud_include(os.path.join(CFG, "printer.cfg"))
+    add_override_includes(os.path.join(CFG, "printer.cfg"))
     open(MARK, "w").write(bak + "\n")
     print("k1os-kalico-config: converted, backup in " + bak)
     return 0
