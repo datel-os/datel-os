@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Measure the load cells' reference tare once, after the installation.
+
+The four strain gauges under the bed read something else on every printer, and
+homing refuses to start without this printer's own zero. The converter
+(k1os-kalico-config) leaves a marker when the configuration has no tare; this
+waits until Klipper is ready and idle, runs LOAD_CELL_CALIBRATE and SAVE_CONFIG
+and removes the marker. The bed has to be empty; nothing moves.
+
+After K1C-Next-Gen's k1os-boot-fix (https://github.com/peva3/K1C-Next-Gen, MIT).
+"""
+import json, os, re, sys, time, urllib.parse, urllib.request
+
+BASE = os.environ.get("K1OS_MOONRAKER", "http://127.0.0.1:7125")
+CFG = os.environ.get("K1OS_CONFIG_DIR", "/usr/data/k1os/printer_data/config")
+POLL = float(os.environ.get("K1OS_POLL", "5"))
+MARKER = os.path.join(CFG, ".k1os-tare-pending")
+ATTEMPTS = 3
+SAVED = re.compile(r"^#\*# \[load_cell_probe\]\n(?:#\*# (?!\[).*\n)*?"
+                   r"#\*# reference_tare_counts = -?\d+", re.M)
+
+
+def req(path, post=False, timeout=10):
+    r = urllib.request.Request(BASE + path, data=b"" if post else None)
+    with urllib.request.urlopen(r, timeout=timeout) as resp:
+        return json.load(resp)["result"]
+
+
+def gcode(script, timeout):
+    req("/printer/gcode/script?" + urllib.parse.urlencode({"script": script}), True, timeout)
+
+
+def saved():
+    try:
+        with open(os.path.join(CFG, "printer.cfg")) as f:
+            return bool(SAVED.search(f.read()))
+    except OSError:
+        return False
+
+
+def idle():
+    """Klipper is ready, and neither a print nor a command is running."""
+    try:
+        if req("/printer/info")["state"] != "ready":
+            return False
+        st = req("/printer/objects/query?print_stats=state&idle_timeout=state")["status"]
+        return (st["print_stats"]["state"] not in ("printing", "paused")
+                and st["idle_timeout"]["state"] != "Printing")
+    except Exception:  # Moonraker or Klipper is starting
+        return False
+
+
+def main():
+    failed = 0
+    while not saved():
+        if failed == ATTEMPTS:
+            print("k1os-first-tare: given up until the next start", file=sys.stderr)
+            return 1
+        if not idle():
+            time.sleep(POLL)
+            continue
+        try:
+            gcode("LOAD_CELL_CALIBRATE TARE=true SAVE=true", 60)
+        except Exception as e:
+            print("k1os-first-tare: LOAD_CELL_CALIBRATE: %s" % e, file=sys.stderr)
+            failed += 1
+            time.sleep(POLL)
+            continue
+        try:
+            gcode("SAVE_CONFIG", 30)
+        except Exception:
+            pass  # it restarts Klipper, the answer may not come
+        time.sleep(POLL)
+        failed += not saved()
+    os.remove(MARKER)
+    print("k1os-first-tare: the load cells' tare is saved")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

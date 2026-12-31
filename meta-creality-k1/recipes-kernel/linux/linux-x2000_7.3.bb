@@ -11,7 +11,8 @@ inherit kernel
 
 # main of datel-os/k1-linux. Everything reaches that branch through pull requests,
 # and each of them says what it was checked with on the printer; the commit
-# here is pull request 41 (no serial queue, executable data or logo of the
+# here is pull request 42 (the K1 SE's panel, by peva3, picked by lcm_id= on the
+# command line). Below it are pull request 41 (no serial queue, executable data or logo of the
 # tree's own any more). Below it are pull request 40, kernel.org's stable
 # 7.3.10, pull request 39, the display controller's change between two
 # pages at a frame's end (a framebuffer of two pages, which datel-ui needs to
@@ -26,7 +27,7 @@ inherit kernel
 # (pull requests 26 to 28) and the README of pull request 29.
 SRC_URI = "git://github.com/datel-os/k1-linux.git;protocol=https;branch=main \
            file://logo_datel_clut224.ppm"
-SRCREV = "259bd3bf660f5e5d85326658b4ecf74f28131b31"
+SRCREV = "c9311dcd994dbd10568f1950d9d41bb113f0942f"
 S = "${WORKDIR}/git"
 
 LINUX_VERSION = "7.3.10"

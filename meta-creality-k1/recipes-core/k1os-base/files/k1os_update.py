@@ -112,21 +112,26 @@ class K1osUpdate:
     def busy(self) -> bool:
         return self.state["state"] in BUSY
 
-    async def print_state(self) -> str:
-        """print_stats' state, or why it cannot be had"""
+    async def print_state(self) -> Tuple[str, Optional[str]]:
+        """print_stats' state, or why it cannot be had, and idle_timeout's"""
         apis = self.server.lookup_component("klippy_apis")
         try:
-            res = await apis.query_objects({"print_stats": ["state"]})
-            return str(res.get("print_stats", {}).get("state", "unknown"))
+            res = await apis.query_objects({"print_stats": ["state"], "idle_timeout": ["state"]})
+            return (str(res.get("print_stats", {}).get("state", "unknown")),
+                    res.get("idle_timeout", {}).get("state"))
         except Exception as e:
-            return f"unknown ({e})"
+            return f"unknown ({e})", None
 
     async def require_idle(self) -> None:
-        st = await self.print_state()
+        st, idle = await self.print_state()
         if st in ("printing", "paused"):
             raise self.server.error(f"A print is {st}: update after it finishes", 409)
         if st not in ("standby", "complete", "cancelled", "error"):
             raise self.server.error(f"Klipper does not say whether a print runs ({st})", 409)
+        # A calibration or a long macro is no print: print_stats stays in
+        # standby, only idle_timeout tells that G-code runs.
+        if idle == "Printing":
+            raise self.server.error("A calibration or a macro is running: update after it finishes", 409)
 
     async def require_kept(self) -> None:
         try:

@@ -12,6 +12,8 @@ import glob, os, re, shutil, sys
 
 CFG = os.environ.get("K1OS_CONFIG_DIR", "/usr/data/k1os/printer_data/config")
 MARK = os.path.join(CFG, ".k1os-kalico")
+# There until k1os-first-tare has measured the load cells and saved their tare.
+TARE_PENDING = os.path.join(CFG, ".k1os-tare-pending")
 FRAG = os.environ.get("K1OS_KALICO_FRAGMENT", "/etc/k1os/k1os_kalico.cfg")
 
 DROP_SECTIONS = {"prtouch_v2", "bl24c16f", "mcu rpi", "mcu leveling_mcu",
@@ -30,12 +32,11 @@ SEED_SAVE_CONFIG = {
     "input_shaper": (("shaper_type_x", "ei"), ("shaper_freq_x", "42.2"),
                      ("shaper_type_y", "mzv"), ("shaper_freq_y", "53.2")),
     # HX711 + Creality strain gauges: counts per gram varies a few percent
-    # between printers (it only scales the trigger force), the tare just sets
-    # the gram readout; the probe tares itself before every measurement.
-    # The tare is one value per gauge, in the order of dout_pins.
-    "load_cell_probe": (("counts_per_gram", "116.71463"),
-                        ("reference_tare_counts",
-                         "422186, 422186, 422185, 422185")),
+    # between printers (it only scales the trigger force). The reference tare
+    # is every printer's own: with another printer's the probe reads tens of
+    # kilograms on an empty bed and force_safety_limit stops the homing. So it
+    # is not seeded; k1os-first-tare measures it (TARE_PENDING).
+    "load_cell_probe": (("counts_per_gram", "116.71463"),),
 }
 # Strain gauges under the K1 bed (dout_pins in k1os_kalico.cfg)
 LOAD_CELL_CHANNELS = 4
@@ -99,6 +100,29 @@ def rewrite_printer_cfg(path):
         if sec not in have:
             keep.append("#*#\n#*# [%s]\n" % sec + "".join("#*# %s = %s\n" % kv for kv in opts))
     open(path, "w").write(body + "".join(keep))
+
+
+def take_wipe_pad(printer_cfg, path):
+    """Put the wipe pad's place into k1os_kalico.cfg. The stock [prtouch_v2]
+    has it (clr_noz_*), and it differs: the K1's is at Y 221-223, the K1C's and
+    the K1 SE's at Y 225-226. Read before rewrite_printer_cfg drops the section."""
+    opts = {}
+    for name, lines in sections(printer_cfg):
+        if name == "prtouch_v2":
+            for l in lines[1:]:
+                m = re.match(r"clr_noz_(\w+)\s*[:=]\s*(-?[\d.]+)\s*(?:#.*)?$", l)
+                if m:
+                    opts[m.group(1)] = float(m.group(2))
+    try:
+        new = {"wipe_x_min": opts["start_x"], "wipe_x": opts["start_x"],
+               "wipe_x_len": opts["len_x"],
+               "wipe_y": opts["start_y"] + opts["len_y"] / 2}
+    except KeyError:
+        print("k1os-kalico-config: no wipe pad in the stock [prtouch_v2], the "
+              "K1's place is used", file=sys.stderr)
+        return
+    sub_file(path, [(r"^variable_%s: .*$" % k, "variable_%s: %g" % (k, v))
+                    for k, v in new.items()])
 
 
 def drop_sections_in(path):
@@ -274,20 +298,53 @@ def add_override_includes(path):
     print("k1os-kalico-config: %s now includes %s" % (path, ", ".join(names)))
 
 
+# The two switches of the stock printer.cfg: at the inlet and in the toolhead.
+FILAMENT_SENSORS = ("filament_switch_sensor filament_sensor",
+                    "filament_switch_sensor filament_sensor_2")
+
+
+def add_sensor_debounce(path):
+    """Have the filament sensors ignore a contact that opens for less than a
+    second: without debounce_delay one bounce counts as the filament's end. A
+    sensor with a debounce_delay of its own, also commented out, is left alone."""
+    if not os.path.exists(path):
+        return
+    text = open(path).read()
+    main, mark, save = text.partition(SAVE_CONFIG_MARK)
+    out, done = [], []
+    for name, lines in sections(main):
+        if name in FILAMENT_SENSORS and "debounce_delay" not in "".join(lines):
+            lines[1:1] = ["debounce_delay: 1.0\n"]
+            done.append(name.split()[1])
+        out.extend(lines)
+    if not done:
+        return
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write("".join(out) + mark + save)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    print("k1os-kalico-config: debounce_delay set for %s" % ", ".join(done))
+
+
 def main():
     if os.path.exists(MARK):
         split_tare(os.path.join(CFG, "printer.cfg"))
         add_later_includes(os.path.join(CFG, "k1os_kalico.cfg"))
         add_extruder_run_current(os.path.join(CFG, "k1os_kalico.cfg"))
         add_override_includes(os.path.join(CFG, "printer.cfg"))
+        add_sensor_debounce(os.path.join(CFG, "printer.cfg"))
         return 0
     if not os.path.exists(os.path.join(CFG, "printer.cfg")):
         print("k1os-kalico-config: no printer.cfg yet", file=sys.stderr)
         return 1
     bak = CFG + ".creality-" + __import__("time").strftime("%Y%m%d-%H%M%S")
     shutil.copytree(CFG, bak)
+    stock = open(os.path.join(CFG, "printer.cfg")).read()
     rewrite_printer_cfg(os.path.join(CFG, "printer.cfg"))
     shutil.copy(FRAG, os.path.join(CFG, "k1os_kalico.cfg"))
+    take_wipe_pad(stock, os.path.join(CFG, "k1os_kalico.cfg"))
     macro_pairs = [
         (r"printer\.custom_macro\.", "printer['gcode_macro _K1OS_PARAMS']."),
         (r"printer\.print_stats\.z_pos\|float", "printer.toolhead.position.z|float"),
@@ -309,6 +366,9 @@ def main():
             drop_sections_in(os.path.join(CFG, f))
             sub_file(os.path.join(CFG, f), [(r"printer\.custom_macro\.", "printer['gcode_macro _K1OS_PARAMS'].")])
     add_override_includes(os.path.join(CFG, "printer.cfg"))
+    add_sensor_debounce(os.path.join(CFG, "printer.cfg"))
+    if "reference_tare_counts" not in open(os.path.join(CFG, "printer.cfg")).read():
+        open(TARE_PENDING, "w").close()
     open(MARK, "w").write(bak + "\n")
     print("k1os-kalico-config: converted, backup in " + bak)
     return 0

@@ -138,3 +138,21 @@ What ran before this release:
 * The link guard on the printer in cold moves (20 December 2026).
 
 **No print has run on these sources together.** Their image was not built before the release; the release test on the printer is its first start.
+
+## 1.8.0
+
+Version 1.8.0 is 1.7.0, which was built but never published, with two more printers and four fixes, both from [K1C-Next-Gen](https://github.com/peva3/K1C-Next-Gen), peva3's fork of 1.6.3:
+* **K1C and K1 SE, experimental.** The kernel drives the K1 SE's panel (a GC9503CV, `lcm_id=1`); which panel is there it learns from the bootloader. The load cells' zero is measured on the first start instead of taken from the reference K1, with whose value homing stopped on both printers. The wipe pad's place comes from the printer's own stock configuration. Pause and filament runout work without the side fan, which the K1 SE does not have.
+* **A long upload** is not cut off after a minute.
+* **An update** does not start while a calibration or a macro runs.
+* **A filament sensor's contact** that opens for less than a second is no runout.
+* **Moonraker's errors** reach the browser with their text; with Tornado 6.4.2's security patch such an answer broke and the browser waited for nothing.
+
+A printer that already runs Datel OS keeps its configuration: its tare and its wipe pad stay as they are.
+
+What ran before this release, on 31 December 2026:
+* The stock configurations of the K1, K1C and K1 SE through the converter and zklippy against simulated MCUs with a simulated bed: the tare measured and saved, homing, the start of a print with wiping and mesh, pause, resume, a runout with loading, cancel.
+* The new panel's commands, bytes and pauses against Creality's own module for it: equal.
+* On K1C-Next-Gen, by peva3: homing, mesh, input shaper, PID, screen and touch on a K1C and a K1 SE.
+
+**Datel OS has not run on a K1C or a K1 SE, no print has run on either, and none has run on these sources on the K1.** The release test on the K1 is their first start.

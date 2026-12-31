@@ -54,11 +54,11 @@ class Http:
 
 
 class Klippy:
-    def __init__(self): self.state = "standby"
+    def __init__(self): self.state, self.idle = "standby", "Idle"
     async def query_objects(self, objects, default=None):
         if self.state is None:
             raise ServerError("Klippy Disconnected", 503)
-        return {"print_stats": {"state": self.state}}
+        return {"print_stats": {"state": self.state}, "idle_timeout": {"state": self.idle}}
 
 
 class Slot:
@@ -175,6 +175,14 @@ async def main():
             check(f"print state {state}: refused", "ran", "refused")
         except ServerError as e:
             check(f"print state {state}: refused", (e.code, word in str(e)), (409, True))
+    # nor during a calibration or a macro, which print_stats does not show
+    server.klippy.state, server.klippy.idle = "standby", "Printing"
+    try:
+        await comp.start_install()
+        check("G-code running: refused", "ran", "refused")
+    except ServerError as e:
+        check("G-code running: refused", (e.code, "calibration" in str(e)), (409, True))
+    server.klippy.idle = "Idle"
     check("refusals wrote nothing", open(T + "/p6", "rb").read(16), old[:16])
     server.klippy.state = "standby"
 

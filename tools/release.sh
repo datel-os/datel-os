@@ -205,10 +205,15 @@ check() {
 }
 
 notes() {
-    local sha prev range
+    local sha prev public range
     sha=$(git -C "$HERE" rev-parse --short "$TAG^{commit}" 2>/dev/null || git -C "$HERE" rev-parse --short HEAD)
+    # the last release people have: a tag that was never published is passed over
     prev=$(git -C "$HERE" describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)
-    echo "Datel OS images for the Creality K1 (board $BOARD, Ingenic X2000), built from commit $sha."
+    public=$(git ls-remote --tags "$REPO_URL.git" 2>/dev/null || true)
+    while [ -n "$public" ] && [ -n "$prev" ] && ! grep -q "refs/tags/$prev\$" <<< "$public"; do
+        prev=$(git -C "$HERE" describe --tags --abbrev=0 "$prev^" 2>/dev/null || true)
+    done
+    echo "Datel OS images for the Creality K1 and, experimental, the K1C and K1 SE (Ingenic X2000), built from commit $sha."
     echo
     echo "| File | Contents |"
     echo "|---|---|"
