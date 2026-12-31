@@ -14,6 +14,7 @@ Our code, recipes, scripts, documentation and artwork are under the MIT license 
 | datel-ui, the touch screen (LVGL 9.3, Montserrat, Material Symbols inside) | GPL-3.0 (LVGL MIT, Montserrat OFL-1.1, Material Symbols Apache-2.0) | `datel-os/k1-datel-ui` (a private repository) |
 | Wi-Fi firmware `brcmfmac43430-sdio.bin` | linux-firmware license (binary) | linux-firmware |
 | AP6212A NVRAM | vendor calibration data, no stated license | Ingenic SDK / stock firmware |
+| Four fixes (error answers of Tornado, long uploads, updates during a calibration, bouncing filament sensors) | MIT | after [peva3/K1C-Next-Gen](https://github.com/peva3/K1C-Next-Gen), a fork of Datel OS |
 | Yocto poky, meta-openembedded | MIT and per-package licenses | upstream |
 
 Neither the image nor a release contains the stock bootloader (SPL, U-Boot), the RTOS `zero.bin` of the third core, or the contents of partition `mmcblk0p9`. Nothing is taken from the unlicensed pellcorp/creality repository.

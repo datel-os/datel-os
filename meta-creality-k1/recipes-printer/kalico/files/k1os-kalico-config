@@ -274,12 +274,43 @@ def add_override_includes(path):
     print("k1os-kalico-config: %s now includes %s" % (path, ", ".join(names)))
 
 
+# The two switches of the stock printer.cfg: at the inlet and in the toolhead.
+FILAMENT_SENSORS = ("filament_switch_sensor filament_sensor",
+                    "filament_switch_sensor filament_sensor_2")
+
+
+def add_sensor_debounce(path):
+    """Have the filament sensors ignore a contact that opens for less than a
+    second: without debounce_delay one bounce counts as the filament's end. A
+    sensor with a debounce_delay of its own, also commented out, is left alone."""
+    if not os.path.exists(path):
+        return
+    text = open(path).read()
+    main, mark, save = text.partition(SAVE_CONFIG_MARK)
+    out, done = [], []
+    for name, lines in sections(main):
+        if name in FILAMENT_SENSORS and "debounce_delay" not in "".join(lines):
+            lines[1:1] = ["debounce_delay: 1.0\n"]
+            done.append(name.split()[1])
+        out.extend(lines)
+    if not done:
+        return
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write("".join(out) + mark + save)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    print("k1os-kalico-config: debounce_delay set for %s" % ", ".join(done))
+
+
 def main():
     if os.path.exists(MARK):
         split_tare(os.path.join(CFG, "printer.cfg"))
         add_later_includes(os.path.join(CFG, "k1os_kalico.cfg"))
         add_extruder_run_current(os.path.join(CFG, "k1os_kalico.cfg"))
         add_override_includes(os.path.join(CFG, "printer.cfg"))
+        add_sensor_debounce(os.path.join(CFG, "printer.cfg"))
         return 0
     if not os.path.exists(os.path.join(CFG, "printer.cfg")):
         print("k1os-kalico-config: no printer.cfg yet", file=sys.stderr)
@@ -309,6 +340,7 @@ def main():
             drop_sections_in(os.path.join(CFG, f))
             sub_file(os.path.join(CFG, f), [(r"printer\.custom_macro\.", "printer['gcode_macro _K1OS_PARAMS'].")])
     add_override_includes(os.path.join(CFG, "printer.cfg"))
+    add_sensor_debounce(os.path.join(CFG, "printer.cfg"))
     open(MARK, "w").write(bak + "\n")
     print("k1os-kalico-config: converted, backup in " + bak)
     return 0
