@@ -102,6 +102,29 @@ def rewrite_printer_cfg(path):
     open(path, "w").write(body + "".join(keep))
 
 
+def take_wipe_pad(printer_cfg, path):
+    """Put the wipe pad's place into k1os_kalico.cfg. The stock [prtouch_v2]
+    has it (clr_noz_*), and it differs: the K1's is at Y 221-223, the K1C's and
+    the K1 SE's at Y 225-226. Read before rewrite_printer_cfg drops the section."""
+    opts = {}
+    for name, lines in sections(printer_cfg):
+        if name == "prtouch_v2":
+            for l in lines[1:]:
+                m = re.match(r"clr_noz_(\w+)\s*[:=]\s*(-?[\d.]+)\s*(?:#.*)?$", l)
+                if m:
+                    opts[m.group(1)] = float(m.group(2))
+    try:
+        new = {"wipe_x_min": opts["start_x"], "wipe_x": opts["start_x"],
+               "wipe_x_len": opts["len_x"],
+               "wipe_y": opts["start_y"] + opts["len_y"] / 2}
+    except KeyError:
+        print("k1os-kalico-config: no wipe pad in the stock [prtouch_v2], the "
+              "K1's place is used", file=sys.stderr)
+        return
+    sub_file(path, [(r"^variable_%s: .*$" % k, "variable_%s: %g" % (k, v))
+                    for k, v in new.items()])
+
+
 def drop_sections_in(path):
     """Remove Creality-only sections from an included config file."""
     text = open(path).read()
@@ -318,8 +341,10 @@ def main():
         return 1
     bak = CFG + ".creality-" + __import__("time").strftime("%Y%m%d-%H%M%S")
     shutil.copytree(CFG, bak)
+    stock = open(os.path.join(CFG, "printer.cfg")).read()
     rewrite_printer_cfg(os.path.join(CFG, "printer.cfg"))
     shutil.copy(FRAG, os.path.join(CFG, "k1os_kalico.cfg"))
+    take_wipe_pad(stock, os.path.join(CFG, "k1os_kalico.cfg"))
     macro_pairs = [
         (r"printer\.custom_macro\.", "printer['gcode_macro _K1OS_PARAMS']."),
         (r"printer\.print_stats\.z_pos\|float", "printer.toolhead.position.z|float"),
