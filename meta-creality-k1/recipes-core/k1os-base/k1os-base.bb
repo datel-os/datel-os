@@ -16,6 +16,7 @@ SRC_URI = "file://after-volatile-lib.conf file://usr-data.mount file://k1os-data
            file://k1os-seed-webcam file://k1os-seed-webcam.service \
            file://fw_env.config"
 SRC_URI += "file://k1os-first-tare file://k1os-first-tare.service file://k1os-first-tare-test.py"
+SRC_URI += "file://k1os-mcu-recovery file://k1os-mcu-recovery.service file://k1os-mcu-recovery-test.py"
 SRC_URI += "file://k1os-htop.sh"
 SRC_URI += "file://k1os_slot.py file://k1os_slot.cfg file://k1os-slot-moonraker.conf file://k1os_slot_test.py"
 SRC_URI += "file://k1os-update file://k1os-update-test.py file://k1os_update.py file://k1os-update-moonraker.conf file://k1os_update_test.py"
@@ -24,7 +25,7 @@ S = "${WORKDIR}"
 inherit systemd allarch
 
 SYSTEMD_SERVICE:${PN} = "usr-data.mount k1os-datadir.service k1os-wifi.service \
-                         k1os-trial-boot.service k1os-slot-confirm.service k1os-bootlog.timer k1os-seed-webcam.service k1os-first-tare.service k1os-logstream.service k1os-health.timer k1os-zram-swap.service"
+                         k1os-trial-boot.service k1os-slot-confirm.service k1os-bootlog.timer k1os-seed-webcam.service k1os-first-tare.service k1os-mcu-recovery.service k1os-logstream.service k1os-health.timer k1os-zram-swap.service"
 
 # k1os-slot decides which system the next power-up starts: its test runs
 # against files in place of the eMMC, on the build host.
@@ -32,6 +33,8 @@ do_compile() {
     sh ${WORKDIR}/k1os-slot-test.sh ${WORKDIR}/k1os-slot
     # the load cells' tare after the installation
     python3 ${WORKDIR}/k1os-first-tare-test.py ${WORKDIR}/k1os-first-tare
+    # warm-reboot main MCU shutdown recovery
+    python3 ${WORKDIR}/k1os-mcu-recovery-test.py ${WORKDIR}/k1os-mcu-recovery
     # the Moonraker component that runs it for SLOT_STATUS and SLOT_KEEP
     python3 ${WORKDIR}/k1os_slot_test.py ${WORKDIR}/k1os_slot.py ${WORKDIR}/k1os-slot
     # the update from the touch screen: the slot writer, and the Moonraker
@@ -53,7 +56,8 @@ do_install() {
     install -m 0755 ${WORKDIR}/k1os-seed-webcam ${D}${libexecdir}/k1os/seed-webcam
     install -m 0644 ${WORKDIR}/k1os-seed-webcam.service ${D}${systemd_system_unitdir}/
     install -m 0755 ${WORKDIR}/k1os-first-tare ${D}${libexecdir}/k1os/first-tare
-    install -m 0644 ${WORKDIR}/k1os-first-tare.service ${D}${systemd_system_unitdir}/
+    install -m 0644 ${WORKDIR}/k1os-first-tare.service ${WORKDIR}/k1os-mcu-recovery.service ${D}${systemd_system_unitdir}/
+    install -m 0755 ${WORKDIR}/k1os-mcu-recovery ${D}${libexecdir}/k1os/mcu-recovery
     install -m 0644 ${WORKDIR}/k1os-wifi.service ${D}${systemd_system_unitdir}/
     install -m 0644 ${WORKDIR}/k1os-wpa_supplicant.conf ${D}${sysconfdir}/k1os/wpa_supplicant.conf
     install -D -m 0644 ${WORKDIR}/k1os-wifi-modprobe.conf ${D}${sysconfdir}/modprobe.d/k1os-wifi.conf
