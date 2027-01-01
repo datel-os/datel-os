@@ -23,6 +23,11 @@ running stock Creality firmware (and tried on a K1 SE). The printer definition a
 imported and sliced in Cura 5.14.1 (setting version 27), but **this profile has not yet been
 printed on Datel OS itself**. Datel OS version intended: 1.9.0; test a small print first.
 
+## License
+
+The printer definition is derived from UltiMaker's for the K1 Max and is under the LGPL-3.0, like
+Cura; the rest is under this repository's MIT license ([docs/LICENSES.md](../docs/LICENSES.md)).
+
 ## Install
 
 Fastest: copy the three definition files into Cura's user configuration directory
