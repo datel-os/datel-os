@@ -18,6 +18,7 @@ Our code, recipes, scripts, documentation and artwork are under the MIT license 
 | The K1 SE's panel in the kernel's st7701 driver | GPL-2.0 | peva3, [K1C-Next-Gen](https://github.com/peva3/K1C-Next-Gen), taken into [datel-os/datel-linux](https://github.com/datel-os/datel-linux/pull/42) |
 | The load cells' tare on the first start (`k1os-first-tare`) | MIT | after the same project |
 | The Cura printer definition of the K1C in `profiles/cura/` (not in the image) | LGPL-3.0 | after UltiMaker's definition of the K1 Max (Itay Grudev) in [Ultimaker/Cura](https://github.com/Ultimaker/Cura) |
+| `tools/usbboot/usbboot.py` mask-ROM recovery helper | GPL-2.0-or-later | Python port of [ballaswag/ingenic-usbboot](https://github.com/ballaswag/ingenic-usbboot) commit `c65eaa3` (Aidan MacDonald, Amaury Pouly); Datel OS changes remain GPL-2.0-or-later |
 | Yocto openembedded-core, meta-yocto, meta-openembedded | MIT and per-package licenses | upstream |
 
 Neither the image nor a release contains the stock bootloader (SPL, U-Boot), the RTOS `zero.bin` of the third core, or the contents of partition `mmcblk0p9`. Nothing is taken from the unlicensed pellcorp/creality repository.

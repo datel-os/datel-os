@@ -67,10 +67,21 @@ If our stage 1 does not get through the DDR init on the S12 board (the console g
 
 `usbboot.py` in this directory is a Python 3 port of the same `ingenic-usbboot`
 protocol (GPL-2.0-or-later, commit `c65eaa337cc9fb64fd8a2ea22bcf3f9395c9945c`). It
-keeps the same request numbers, parameter layout and marker writes, and runs
-on Windows with `pip install libusb1` (Linux/macOS need the `libusb1` module
-too). It requires Ingenic's `spl.bin` and `uboot.bin` in `--uboot-dir` (default:
-this directory) for `--uboot`.
+keeps the same request numbers, parameter layout and marker writes. It needs
+the `libusb1` Python module on every platform. On Windows, `pip install libusb1`
+is not enough: the Ingenic USB BOOT DEVICE (a108:eaef) must also be bound to
+the WinUSB driver with [Zadig](https://zadig.akeo.ie/) before `usbboot.py` can
+open it. It requires Ingenic's `spl.bin` and `uboot.bin` in `--uboot-dir`
+(default: this directory) for `--uboot`. When `--uboot` is combined with
+`--read-ota`, `--swap-ota`, `--force-swap-ota` or `--dump-partition`, the
+helper closes the mask-ROM handle, waits for the re-enumerated USB device
+(up to 15 s) and opens it again before sending MMC requests.
+
+**Hardware verification:** the original C tool was used on the S12 board on
+14 November 2026 as described above. The Python helper has passed its
+`--selftest` and protocol-layout checks, but has not yet been run in mask-ROM
+mode on a physical printer (`--read-ota`, `--dump-partition` and `--swap-ota`
+are still awaiting that hardware confirmation).
 
 ```bash
 python3 tools/usbboot/usbboot.py --selftest          # protocol and marker tests, no hardware

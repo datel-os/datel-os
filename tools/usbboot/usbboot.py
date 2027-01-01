@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) Aidan MacDonald
+# Copyright (C) Amaury Pouly
+# Copyright (C) 2026 Datel OS contributors
+#
 # Datel OS mask-ROM recovery helper (Python port of ballaswag/ingenic-usbboot
 # commit c65eaa337cc9fb64fd8a2ea22bcf3f9395c9945c, GPL-2.0-or-later).
 #
@@ -143,14 +148,20 @@ class UsbBoot:
         self.ctx = usb1.USBContext()
         self.dev = None
 
-    def close(self):
+    def release_device(self):
         if self.dev is not None:
             try:
                 self.dev.releaseInterface(0)
             except Exception:
                 pass
-            self.dev.close()
+            try:
+                self.dev.close()
+            except Exception:
+                pass
             self.dev = None
+
+    def close(self):
+        self.release_device()
         if self.ctx is not None:
             self.ctx.close()
             self.ctx = None
@@ -246,6 +257,21 @@ class UsbBoot:
         time.sleep(1)
         self.run_stage2(uboot)
 
+    def reopen_after_uboot(self, timeout=15.0, poll=0.5):
+        """Close the mask-ROM handle and wait for U-Boot's USB device."""
+        self.release_device()
+        deadline = time.monotonic() + timeout
+        last_error = None
+        while True:
+            try:
+                self.open()
+                return
+            except SystemExit as exc:
+                last_error = exc
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(poll)
+
     def ensure_mmc(self):
         self.open()
         update_cmd, data = build_enable_mmc_payload()
@@ -331,6 +357,9 @@ def main():
                 u.cpu_info()
             if args.uboot:
                 u.start_uboot(args.uboot_dir)
+                if any([args.read_ota, args.swap_ota, args.force_swap_ota,
+                        args.dump_partition]):
+                    u.reopen_after_uboot()
             if args.read_ota:
                 u.read_ota()
             if args.swap_ota:
