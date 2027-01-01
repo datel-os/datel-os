@@ -230,14 +230,15 @@ config fragment and recipe install paths. No printer or serial port is touched.
 - **Thermal proxies, not fan RPM**: chamber/MCU/heater checks cannot prove a
   fan failed. A hotend fan stall may show up later as heater anomaly, clogs or
   heat creep; chamber overheating with the chamber fan off is only a hint.
-- **Default critical action turns heaters off** (`heaters_off`), escalating to
-  emergency stop if the queued command is stuck. A false critical (e.g. a real
-  chamber above 70 °C, an out-of-range thermistor value, sustained +25 °C
-  overshoot) will cancel heating and pause a print's thermal state, and an
-  escalation shuts down the MCU/print; this is deliberate for safety and
-  configurable via `critical_action`, `dry_run`, `heaters_off_fallback_seconds`
-  or per-threshold settings. Chamber warning at 60 °C can occur on
-  long high-temperature prints in a warm room (warning only).
+- **Automatic critical actions are opt-in.** The default `critical_action:
+  none` only warns and alerts, because the thresholds have not yet been
+  validated over a broad set of real prints (including ABS). Setting
+  `heaters_off` turns heaters off and can escalate to emergency stop if the
+  queued command is stuck; a false critical will cancel heating and an
+  escalation shuts down the MCU/print. Set `critical_action`/`dry_run`/
+  `heaters_off_fallback_seconds` or per-threshold settings deliberately.
+  Chamber warning at 60 C can occur on long high-temperature prints in a warm
+  room (warning only).
 - **Stuck/undershoot is heuristic and warning-only**; normal heat-up is guarded
   by the rise qualifier, but unusual heater setups may need tuning.
 - **MCU serial warnings are low-confidence**; thresholds are deliberately
