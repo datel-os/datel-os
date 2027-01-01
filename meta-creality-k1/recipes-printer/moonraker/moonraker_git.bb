@@ -11,6 +11,8 @@ SRC_URI = "git://github.com/Arksine/moonraker.git;protocol=https;branch=master \
            file://moonraker.conf \
            file://0001-file_manager-build-file-listings-off-the-event-loop.patch \
            file://0002-machine-poll-service-states-every-10-s.patch \
+           file://0003-file_manager-do-not-block-upload-on-metadata.patch \
+           file://k1os-moonraker-upload-test.py \
           "
 SRCREV = "73e8d797660c157ba5740820bef4238c5537e731"
 PV = "0.11.0+git${SRCPV}"
@@ -22,7 +24,10 @@ DEPENDS += "git-native"
 
 SYSTEMD_SERVICE:${PN} = "moonraker.service"
 
-do_compile[noexec] = "1"
+do_compile() {
+    # Host test for the upload/metadata race patch (no printer or network).
+    python3 ${WORKDIR}/k1os-moonraker-upload-test.py ${S}
+}
 
 do_install() {
     install -d ${D}${datadir}/moonraker
