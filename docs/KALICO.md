@@ -63,9 +63,26 @@ Write the result into the `SAVE_CONFIG` block.
 | `fan0` | Part cooling (nozzle board) |
 | `fan1` | Chamber fan with the filter (rear) |
 | `fan2` | Auxiliary side fan |
-| mainboard fan | Pin PB2 of the main MCU, in `[multi_pin heater_fans]` together with the hotend fan: it runs while the nozzle is above 40 °C |
+| `mainboard_fan` | Pin PB2 of the main MCU, together with the hotend fan: it runs while the nozzle is above 40 °C |
 
 `M106 P<n>` maps 1:1, so OrcaSlicer's auxiliary fan `P2` is right; the exhaust `P3` is routed to `fan1`. The `output_pin` sliders in Mainsail send raw PWM: `fan1` spins from about 50/255, `fan2` from about 180/255.
+
+### Fan speed
+
+The hotend fan and the mainboard fan have a tachometer, and `rpm` in the status of `heater_fan hotend_fan` and `heater_fan mainboard_fan` is the measured speed. Measured on a K1: about 12,000 rpm and 3,800 rpm. The chamber, auxiliary and part cooling fans have none in Creality's configuration.
+
+| Fan | Pin | Tachometer |
+|---|---|---|
+| hotend fan | `nozzle_mcu:PB5` | `nozzle_mcu:PB4` |
+| mainboard fan | `PB2` of the main MCU | `PC6` of the main MCU |
+
+The pins are the same in the stock configurations of the K1, K1C, K1 SE and K1 Max. `/usr/share/k1os/fan_tachometer.cfg` gives each fan a section of its own, where stock switches both as one pin; they still run together, above 40 °C at the nozzle. `k1os-kalico-config` includes the file from `printer.cfg`, but only when the fans there are as in the stock file.
+
+- **A print pauses when one of the two stands still** (`_FAN_WATCH` in the same file): three readings in a row below 1,000 rpm, about 7 s. The nozzle is switched off, a dialog names the fan and the buzzer sounds. `RESUME` heats again and goes on; if the fan still stands, the print pauses again.
+- *Resume without* in the dialog goes on without watching until Klipper restarts. To leave the watching off for good, put a `#` before the include of `fan_tachometer*.cfg` in `printer.cfg`; the fans then run as in the stock file and report no speed.
+- A fan is not watched without a running print, nor while a macro or a heating (`M109`) runs: G-code waits for those.
+- Do not write `tachometer_pin` into `printer.cfg` itself. Both slots share that file, and Datel OS up to 1.9.0 does not start Klipper with it.
+- `[fan_feedback]` from stock stays removed: zklippy has no such module.
 
 ## Known behaviour
 

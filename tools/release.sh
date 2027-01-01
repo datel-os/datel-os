@@ -1,7 +1,7 @@
 #!/bin/bash
 # One Datel OS release: build the image, collect the files the release ships,
-# check them and write the release notes. .github/workflows/release.yml runs
-# the same steps on a tag; locally it is the manual fallback.
+# check them and write the release notes. The release workflow (docs/RELEASE.md)
+# runs the same steps on a tag; locally it is the manual fallback.
 #
 #   tools/release.sh build      ./build.sh, then collect and sums
 #   tools/release.sh collect    copy xImage, rootfs and the OTA package out of the Docker
@@ -156,7 +156,7 @@ check_zklippy_src() {  # the source of the commit the recipe names, license incl
     prefix="zklippy-${rev:0:12}/"
     list=$(tar -tzf "$ZKLIPPY_SRC_NAME") || die "$ZKLIPPY_SRC_NAME is not a gzip tar"
     for f in COPYING build.zig src/main.zig; do
-        echo "$list" | grep -qx "$prefix$f" || die "$ZKLIPPY_SRC_NAME has no $prefix$f (SRCREV $rev)"
+        grep -qxF "$prefix$f" <<< "$list" || die "$ZKLIPPY_SRC_NAME has no $prefix$f (SRCREV $rev)"
     done
     echo "  $ZKLIPPY_SRC_NAME: $(echo "$list" | grep -vc '/$') files of zklippy ${rev:0:12}"
 }
@@ -169,7 +169,7 @@ check_ui_src() {  # datel-ui's source of the commit the recipe names, license in
     prefix="datel-ui-${rev:0:12}/"
     list=$(tar -tzf "$UI_SRC_NAME") || die "$UI_SRC_NAME is not a gzip tar"
     for f in COPYING build.zig src/main.zig; do
-        echo "$list" | grep -qx "$prefix$f" || die "$UI_SRC_NAME has no $prefix$f (SRCREV_ui $rev)"
+        grep -qxF "$prefix$f" <<< "$list" || die "$UI_SRC_NAME has no $prefix$f (SRCREV_ui $rev)"
     done
     echo "  $UI_SRC_NAME: $(echo "$list" | grep -vc '/$') files of datel-ui ${rev:0:12}"
 }
@@ -204,13 +204,19 @@ check() {
     echo "check OK: $TAG (DISTRO_VERSION $VER, OTA $OTA_VER)"
 }
 
+# The tags that have a Release; nothing when GitHub does not answer.
+published() {
+    local api="repos/${REPO_URL#https://github.com/}/releases?per_page=100"
+    { gh api "$api" 2>/dev/null || curl -fsSL -m 20 "https://api.github.com/$api" 2>/dev/null || true; } |
+        grep -o '"tag_name": *"[^"]*"' | cut -d'"' -f4 || true
+}
 notes() {
     local sha prev public range
     sha=$(git -C "$HERE" rev-parse --short "$TAG^{commit}" 2>/dev/null || git -C "$HERE" rev-parse --short HEAD)
     # the last release people have: a tag that was never published is passed over
     prev=$(git -C "$HERE" describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)
-    public=$(git ls-remote --tags "$REPO_URL.git" 2>/dev/null || true)
-    while [ -n "$public" ] && [ -n "$prev" ] && ! grep -q "refs/tags/$prev\$" <<< "$public"; do
+    public=$(published)
+    while [ -n "$public" ] && [ -n "$prev" ] && ! grep -qxF "$prev" <<< "$public"; do
         prev=$(git -C "$HERE" describe --tags --abbrev=0 "$prev^" 2>/dev/null || true)
     done
     echo "Datel OS images for the Creality K1 and, experimental, the K1C, K1 SE, K1 Max and K1 Max SE (Ingenic X2000), built from commit $sha."

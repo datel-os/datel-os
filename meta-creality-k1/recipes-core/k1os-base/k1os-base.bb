@@ -5,6 +5,7 @@ LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
 
 SRC_URI = "file://after-volatile-lib.conf file://usr-data.mount file://k1os-datadir.service file://k1os-datadir-setup \
+           file://k1os-fsck-data file://k1os-fsck-data.service \
            file://k1os-wifi.service file://80-wlan.network file://80-wired.network.d/10-k1os.conf \
            file://k1os-wpa_supplicant.conf file://k1os-wifi-modprobe.conf \
            file://serial-autologin.conf file://k1os-wifi-mac \
@@ -45,7 +46,8 @@ do_compile() {
 
 do_install() {
     install -d ${D}${systemd_system_unitdir} ${D}/usr/data ${D}${libexecdir}/k1os ${D}${sysconfdir}/k1os
-    install -m 0644 ${WORKDIR}/usr-data.mount ${WORKDIR}/k1os-datadir.service ${D}${systemd_system_unitdir}/
+    install -m 0644 ${WORKDIR}/usr-data.mount ${WORKDIR}/k1os-datadir.service ${WORKDIR}/k1os-fsck-data.service ${D}${systemd_system_unitdir}/
+    install -m 0755 ${WORKDIR}/k1os-fsck-data ${D}${libexecdir}/k1os/fsck-data
     install -m 0755 ${WORKDIR}/k1os-datadir-setup ${D}${libexecdir}/k1os/datadir-setup
     install -m 0755 ${WORKDIR}/k1os-wifi-mac ${D}${libexecdir}/k1os/wifi-mac
     install -m 0755 ${WORKDIR}/k1os-slot ${D}${libexecdir}/k1os/slot
@@ -99,4 +101,4 @@ do_install() {
 
 FILES:${PN} += "${systemd_system_unitdir} /usr/data ${datadir}/moonraker ${datadir}/k1os"
 # libubootenv-bin: fw_printenv and fw_setenv for the open bootloader's boot counter
-RDEPENDS:${PN} += "python3-core util-linux-mountpoint wpa-supplicant openssh-keygen iproute2 libubootenv-bin"
+RDEPENDS:${PN} += "python3-core util-linux-mountpoint wpa-supplicant openssh-keygen iproute2 libubootenv-bin e2fsprogs-e2fsck"

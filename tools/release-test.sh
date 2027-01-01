@@ -1,6 +1,6 @@
 #!/bin/bash
 # Boot the files of a release once on a real printer before they are published.
-# .github/workflows/release.yml runs this between the build and the publication,
+# The release workflow (docs/RELEASE.md) runs this between the build and the publication,
 # on the runner that sits in the printer's network.
 #
 #   tools/release-test.sh           write, trial boot, checks, return
