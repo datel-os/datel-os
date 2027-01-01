@@ -48,6 +48,8 @@ IMAGE_INSTALL += "k1os-buzzer"
 IMAGE_INSTALL += "k1os-metrics"
 # Mechanical/vibration diagnostics: Moonraker component, k1os-diag CLI and Klipper macros.
 IMAGE_INSTALL += "k1os-diagnostics"
+# Opt-in chamber/material profiles (disabled by default).
+IMAGE_INSTALL += "k1os-chamber"
 
 IMAGE_ROOTFS_EXTRA_SPACE = "0"
 
