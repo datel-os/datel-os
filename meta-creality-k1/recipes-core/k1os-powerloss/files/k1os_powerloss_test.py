@@ -314,6 +314,7 @@ class FakeKlippy:
     OBJECTS = [
         "print_stats", "virtual_sdcard", "toolhead", "gcode_move",
         "extruder", "heater_bed", "fan", "display_status",
+        "gcode_macro PAUSE", "gcode_macro PRINTER_PARAM",
     ]
 
     def __init__(self, gcodes_dir: str) -> None:
@@ -341,6 +342,8 @@ class FakeKlippy:
             "heater_bed": {"temperature": 0.0, "target": 0.0},
             "fan": {"value": 0.0, "speed": 0.0},
             "display_status": {"progress": 0.0, "message": ""},
+            "gcode_macro PAUSE": {"hotend_temp": 0},
+            "gcode_macro PRINTER_PARAM": {"hotend_temp": 0},
         }
 
     async def get_object_list(self) -> List[str]:
@@ -614,6 +617,11 @@ def test_scanner_and_generator(mod: Any) -> None:
 
         # --- Cura style: absolute E, ;LAYER:n, LAYER_COUNT
         scan = mod.scan_gcode(cura, 0)
+        assert scan["printed_bounds"] == {
+            "min_x": 10.0, "max_x": 20.0, "min_y": 10.0, "max_y": 20.0}
+        probe_xy = mod.choose_probe_xy(scan)
+        assert probe_xy == (215.0, 215.0), probe_xy
+        assert mod.choose_probe_xy(scan, margin=500.0) is None
         layers = scan["layers"]
         assert [l["label"] for l in layers] == [0, 1, 2, 3]
         assert [l["start"] for l in layers] == [
@@ -695,7 +703,12 @@ def test_scanner_and_generator(mod: Any) -> None:
         assert "M140 S60" in cmds_o and "M104 S140" in cmds_o
         assert "M190 S60" in cmds_o and "M109 S215" in cmds_o
         home_o = [c for c in cmds_o if c.startswith("POWERLOSS_RESUME_HOME ")]
-        assert home_o == ["POWERLOSS_RESUME_HOME Z=0.4 LIFT=10"], home_o
+        probe_o = mod.choose_probe_xy(scan_o)
+        assert probe_o is not None
+        assert home_o == [
+            "POWERLOSS_RESUME_HOME Z=0.4 LIFT=10 PROBE_X=%s PROBE_Y=%s"
+            % (mod._fmt_num(probe_o[0], 3), mod._fmt_num(probe_o[1], 3))], home_o
+        assert "PROBE_X=" in home_o[0] and "PROBE_Y=" in home_o[0]
         assert not any(c == "G28" or c.startswith("G28 ") for c in cmds_o)
         # saved "default" mesh loaded through the helper macro, right after safe home
         assert cmds_o[cmds_o.index(home_o[0]) + 1] == "POWERLOSS_RESUME_PREPARE"
@@ -783,6 +796,14 @@ def test_scanner_and_generator(mod: Any) -> None:
         assert "M220 S110" in cmds_f and "M221 S95" in cmds_f
 
         # --- mixed ;LAYER_CHANGE + ;LAYER:n merge into one layer
+        dense = os.path.join(gcodes, "dense.gcode")
+        with open(dense, "w", encoding="utf-8") as handle:
+            handle.write("G90\nM83\nG1 X5 Y5\nG1 X215 Y215 E1\n")
+        scan_dense = mod.scan_gcode(dense, 0)
+        assert scan_dense["printed_bounds"] == {
+            "min_x": 5.0, "max_x": 215.0, "min_y": 5.0, "max_y": 215.0}
+        assert mod.choose_probe_xy(scan_dense) is None
+
         scan_m = mod.scan_gcode(mixed, 0)
         assert [l["label"] for l in scan_m["layers"]] == [0, 1]
         assert scan_m["layers"][0]["start"] == FIXTURE_LAYER_CHANGE_LAYER.index(";LAYER_CHANGE")
@@ -985,15 +1006,38 @@ async def test_state_machine(mod: Any) -> None:
         assert result["saved"] and len(calls) == before + 1
         assert result["filename"] == "cube.gcode"
 
-        # pause transition writes state=paused immediately
+        # pause transition writes state=paused immediately, and stores the
+        # print's remembered hotend temperature (PAUSE lowers the live target
+        # to 140 C but keeps the print temperature in PAUSE.hotend_temp).
         before = len(calls)
-        klippy.emit({"print_stats": {"state": "paused"}})
+        klippy.emit({
+            "print_stats": {"state": "paused"},
+            "extruder": {"temperature": 205.0, "target": 140.0},
+            "gcode_macro PAUSE": {"hotend_temp": 215},
+        })
         await settle(comp)
         assert len(calls) == before + 1 and calls[-1]["state"] == "paused"
+        assert calls[-1]["extruder"] == {"temperature": 205.0, "target": 215.0}
         # resume from pause writes state=printing again
-        klippy.emit({"print_stats": {"state": "printing"}})
+        klippy.emit({"print_stats": {"state": "printing"},
+                     "extruder": {"temperature": 210.0, "target": 210.0}})
         await settle(comp)
         assert calls[-1]["state"] == "printing"
+        assert calls[-1]["extruder"]["target"] == 210.0
+        # A pause where the nozzle was off (remembered target 0) stores 0 so
+        # the resume preamble falls back to the file's last temperature.
+        klippy.emit({"print_stats": {"state": "printing"}})
+        await settle(comp)
+        klippy.emit({
+            "print_stats": {"state": "paused"},
+            "extruder": {"temperature": 150.0, "target": 140.0},
+            "gcode_macro PAUSE": {"hotend_temp": 0},
+        })
+        await settle(comp)
+        assert calls[-1]["extruder"]["target"] == 0.0
+        klippy.emit({"print_stats": {"state": "printing"},
+                     "gcode_macro PAUSE": {"hotend_temp": 215}})
+        await settle(comp)
         # periodic while paused with nothing changed does not write
         klippy.emit({"print_stats": {"state": "paused"}})
         await settle(comp)
@@ -1700,6 +1744,8 @@ def test_cfg_and_registration(mod: Any, cfg_path: str) -> None:
     assert "FORCE_MOVE STEPPER=stepper_z DISTANCE={ns.lift} VELOCITY=10" in home_macro
     assert "G28 X Y" in home_macro
     assert "SET_KINEMATIC_POSITION Z={saved_z + ns.lift + ns.z_safe} SET_HOMED=z" in home_macro
+    assert "PROBE SAMPLES=3 HOME=Z" in home_macro
+    assert "G1 X{probe_x} Y{probe_y} F6000" in home_macro
     assert "G28 Z" not in home_macro and "G28\n" not in home_macro
     assert "[gcode_macro POWERLOSS_RESUME_PREPARE]" in cfg
     assert "BED_MESH_PROFILE LOAD=default" in cfg
@@ -1729,6 +1775,7 @@ def test_cfg_and_registration(mod: Any, cfg_path: str) -> None:
     assert comp.buzzer is True
     assert comp.resume_options["prime_mm"] == 3.0
     assert comp.resume_options["mesh_macro"] == "POWERLOSS_RESUME_PREPARE"
+    assert comp.resume_options["probe_margin_mm"] == 3.0
     print("  ok: macros, remote methods, endpoints, config defaults")
 
 

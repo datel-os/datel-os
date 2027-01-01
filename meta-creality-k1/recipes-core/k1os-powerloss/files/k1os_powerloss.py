@@ -58,6 +58,7 @@ DEFAULT_RESUME_OPTIONS: Dict[str, float] = {
     "travel_feedrate": 6000.0,
     "z_feedrate": 600.0,
     "safe_lift_mm": 10.0,
+    "probe_margin_mm": 3.0,
 }
 # Klipper macro called by the resume G-code after G28. It loads the saved
 # "default" bed mesh when one exists (bed_mesh does not auto-load it unless
@@ -82,6 +83,8 @@ SUBSCRIPTIONS: Dict[str, List[str]] = {
     "heater_bed": ["temperature", "target"],
     "fan": ["value", "speed"],
     "display_status": ["progress", "message"],
+    "gcode_macro PAUSE": ["hotend_temp"],
+    "gcode_macro PRINTER_PARAM": ["hotend_temp"],
 }
 
 
@@ -517,6 +520,7 @@ def scan_gcode(path: str, probe_offset: int = 0) -> Dict[str, Any]:
     probe_first_xy: Optional[Tuple[float, float]] = None
     last_motion_offset: Optional[int] = None
     last_extrude_offset: Optional[int] = None
+    bbox = [None, None, None, None]  # min_x, max_x, min_y, max_y of extrusion
     offset = 0
     line_no = 0
     first_line = True
@@ -621,6 +625,7 @@ def scan_gcode(path: str, probe_offset: int = 0) -> Dict[str, Any]:
                     state["z"] = 0.0
                 elif number in (0, 1, 2, 3):
                     moved = False
+                    old_x, old_y = state["x"], state["y"]
                     if "X" in params:
                         state["x"] = params["X"] if state["abs_xyz"] else state["x"] + params["X"]
                         moved = True
@@ -635,10 +640,30 @@ def scan_gcode(path: str, probe_offset: int = 0) -> Dict[str, Any]:
                             current["z_move_seen"] = True
                             if current["layer_z"] is None:
                                 current["layer_z"] = new_z
+                    extruding = False
                     if "E" in params:
+                        old_e = state["e"]
                         state["e"] = params["E"] if state["abs_e"] else state["e"] + params["E"]
                         moved = True
-                        last_extrude_offset = offset
+                        if state["e"] > old_e + 1e-9:
+                            extruding = True
+                            last_extrude_offset = offset
+                    if extruding:
+                        pts = [(old_x, old_y), (state["x"], state["y"])]
+                        if number in (2, 3) and ("I" in params or "J" in params):
+                            cx = old_x + params.get("I", 0.0)
+                            cy = old_y + params.get("J", 0.0)
+                            rr = math.hypot(old_x - cx, old_y - cy)
+                            pts.extend([(cx - rr, cy - rr), (cx + rr, cy + rr)])
+                        for px, py in pts:
+                            if bbox[0] is None or px < bbox[0]:
+                                bbox[0] = px
+                            if bbox[1] is None or px > bbox[1]:
+                                bbox[1] = px
+                            if bbox[2] is None or py < bbox[2]:
+                                bbox[2] = py
+                            if bbox[3] is None or py > bbox[3]:
+                                bbox[3] = py
                     if "F" in params and params["F"] > 0:
                         state["f"] = params["F"]
                     if "X" in params or "Y" in params:
@@ -705,6 +730,10 @@ def scan_gcode(path: str, probe_offset: int = 0) -> Dict[str, Any]:
         "probe_first_xy": probe_first_xy,
         "last_motion_offset": last_motion_offset,
         "last_extrude_offset": last_extrude_offset,
+        "printed_bounds": (
+            {"min_x": bbox[0], "max_x": bbox[1],
+             "min_y": bbox[2], "max_y": bbox[3]}
+            if bbox[0] is not None else None),
     }
 
 
@@ -923,8 +952,47 @@ def _valid_xy(position: Any) -> Optional[Tuple[float, float]]:
     return x, y
 
 
+def choose_probe_xy(scan: Dict[str, Any], margin: float = 3.0,
+                    area: Tuple[float, float, float, float] = (5.0, 5.0, 215.0, 215.0)
+                    ) -> Optional[Tuple[float, float]]:
+    """Pick a bed point outside the file's extruded XY bounds.
+
+    The point stays inside the probed bed area (5..215 mm on the K1/K1C),
+    maximises clearance from the printed bounds and requires at least
+    ``margin`` mm clearance. Returns None when no such point exists.
+    """
+    min_x, min_y, max_x, max_y = area
+    bounds = scan.get("printed_bounds")
+    margin = max(0.0, float(margin))
+    best: Optional[Tuple[float, float]] = None
+    best_clear = -1.0
+    # Include corners/edges and a 5 mm grid.
+    nx = int(round((max_x - min_x) / 5.0))
+    ny = int(round((max_y - min_y) / 5.0))
+    for iy in range(ny + 1):
+        y = min_y + (max_y - min_y) * iy / ny if ny else min_y
+        for ix in range(nx + 1):
+            x = min_x + (max_x - min_x) * ix / nx if nx else min_x
+            if bounds is None:
+                clear = 1000.0
+            else:
+                dx = max(float(bounds["min_x"]) - x, 0.0,
+                         x - float(bounds["max_x"]))
+                dy = max(float(bounds["min_y"]) - y, 0.0,
+                         y - float(bounds["max_y"]))
+                clear = math.hypot(dx, dy)
+            if clear > best_clear + 1e-9:
+                best_clear = clear
+                best = (round(x, 3), round(y, 3))
+    if best is None or best_clear <= 0.0 or best_clear < margin:
+        return None
+    return best
+
+
 def build_resume_preamble(plan: Dict[str, Any], checkpoint: Dict[str, Any],
-                          options: Dict[str, float]) -> Tuple[List[str], Dict[str, Any]]:
+                          options: Dict[str, float],
+                          probe_xy: Optional[Tuple[float, float]] = None
+                          ) -> Tuple[List[str], Dict[str, Any]]:
     """G-code preamble: heat, home, prime at a safe height, restore state.
 
     The original start block is not replayed (no START_PRINT macro call). The
@@ -980,12 +1048,15 @@ def build_resume_preamble(plan: Dict[str, Any], checkpoint: Dict[str, Any],
         # Heat only to 140 C or less while homing, as the stock start does, so
         # the nozzle does not ooze onto the print.
         lines.append(f"M104 S{_fmt_num(min(ext_target, 140.0), 1)}")
-    # Do not home Z at the bed centre: the part may still be there.  The
-    # helper lifts Z first, homes X/Y only, then restores the saved Z
-    # coordinate (the print's own coordinate system, established by the
-    # accurate probe at print start).  This also preserves the first-layer
-    # height without a G28 Z tap.
-    lines.append(f"POWERLOSS_RESUME_HOME Z={_fmt_num(saved_z, 3)} LIFT={_fmt_num(safe_lift, 1)}")
+    # Do not home Z at the bed centre: the part may still be there.  Lift Z,
+    # home X/Y only, then measure Z with the load-cell probe at a spot known
+    # to be free (outside the G-code's printed bounds).  The saved Z is used
+    # only for the lift and the safe travel height, not as the Z reference.
+    home = f"POWERLOSS_RESUME_HOME Z={_fmt_num(saved_z, 3)} LIFT={_fmt_num(safe_lift, 1)}"
+    if probe_xy is not None:
+        home += (f" PROBE_X={_fmt_num(probe_xy[0], 3)}"
+                 f" PROBE_Y={_fmt_num(probe_xy[1], 3)}")
+    lines.append(home)
     if mesh_macro:
         # Load the saved "default" mesh if there is one (no probing here).
         lines.append(mesh_macro)
@@ -1037,6 +1108,7 @@ def build_resume_preamble(plan: Dict[str, Any], checkpoint: Dict[str, Any],
         "saved_z": saved_z,
         "safe_lift": safe_lift,
         "home_macro": "POWERLOSS_RESUME_HOME",
+        "probe_xy": [probe_xy[0], probe_xy[1]] if probe_xy else None,
         "xy": [xy[0], xy[1]] if xy else None,
         "mesh_macro": mesh_macro,
     }
@@ -1088,7 +1160,9 @@ def generate_resume_file(original_path: str, original_filename: str, resume_path
     plan = choose_cut(scan, checkpoint)
     if len(plan["layer_inserts"]) > _LAYER_INSERT_LIMIT:
         raise ResumeError("too many layers to build a resume file")
-    preamble, info = build_resume_preamble(plan, checkpoint, opts)
+    probe_margin = _clamp(_finite(opts.get("probe_margin_mm"), 3.0) or 3.0, 0.0, 100.0)
+    probe_xy = choose_probe_xy(scan, probe_margin)
+    preamble, info = build_resume_preamble(plan, checkpoint, opts, probe_xy)
     validate_preamble_lines(preamble)
     total_layer = plan["total_layer"]
     now = time.time()
@@ -1216,7 +1290,8 @@ class K1osPowerLoss:
         self.resume_options = dict(DEFAULT_RESUME_OPTIONS)
         for key, option in (("prime_mm", "resume_prime_mm"), ("retract_mm", "resume_retract_mm"),
                             ("purge_x", "resume_purge_x"), ("purge_y", "resume_purge_y"),
-                            ("safe_lift_mm", "resume_safe_lift_mm")):
+                            ("safe_lift_mm", "resume_safe_lift_mm"),
+                            ("probe_margin_mm", "resume_probe_margin_mm")):
             value = _finite(self._cfg_float(config, option, self.resume_options[key]))
             if value is not None:
                 self.resume_options[key] = value
@@ -1731,6 +1806,16 @@ class K1osPowerLoss:
         extruder = status.get("extruder") or {}
         heater_bed = status.get("heater_bed") or {}
         fan = status.get("fan") or {}
+        ext_target = _finite(extruder.get("target"), 0.0) or 0.0
+        if state == "paused":
+            # PAUSE lowers the nozzle to 140 C but remembers the print's
+            # temperature; that remembered value is the target to resume at.
+            for macro in ("gcode_macro PAUSE", "gcode_macro PRINTER_PARAM"):
+                pause_obj = status.get(macro) or {}
+                pause_hot = _finite(pause_obj.get("hotend_temp"))
+                if pause_hot is not None:
+                    ext_target = pause_hot
+                    break
         fan_value = _finite(fan.get("value"))
         if fan_value is None:
             fan_value = _finite(fan.get("speed"), 0.0)
@@ -1758,7 +1843,7 @@ class K1osPowerLoss:
             "homed_axes": str(toolhead.get("homed_axes") or ""),
             "extruder": {
                 "temperature": _finite(extruder.get("temperature"), 0.0) or 0.0,
-                "target": _finite(extruder.get("target"), 0.0) or 0.0,
+                "target": ext_target,
             },
             "heater_bed": {
                 "temperature": _finite(heater_bed.get("temperature"), 0.0) or 0.0,
