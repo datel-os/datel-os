@@ -11,7 +11,9 @@ inherit kernel
 
 # main of datel-os/k1-linux. Everything reaches that branch through pull requests,
 # and each of them says what it was checked with on the printer; the commit
-# here is pull request 42 (the K1 SE's panel, by peva3, picked by lcm_id= on the
+# here is pull request 44, kernel.org's stable 7.3.11. Below it are pull request
+# 43 (the log names the panel that was taken, and warns about an lcm_id it does
+# not know) and pull request 42 (the K1 SE's panel, by peva3, picked by lcm_id= on the
 # command line). Below it are pull request 41 (no serial queue, executable data or logo of the
 # tree's own any more). Below it are pull request 40, kernel.org's stable
 # 7.3.10, pull request 39, the display controller's change between two
@@ -27,10 +29,10 @@ inherit kernel
 # (pull requests 26 to 28) and the README of pull request 29.
 SRC_URI = "git://github.com/datel-os/k1-linux.git;protocol=https;branch=main \
            file://logo_datel_clut224.ppm"
-SRCREV = "c9311dcd994dbd10568f1950d9d41bb113f0942f"
+SRCREV = "2e1c37fb4c78e48bca26937a3c99505066d2051b"
 S = "${WORKDIR}/git"
 
-LINUX_VERSION = "7.3.10"
+LINUX_VERSION = "7.3.11"
 PV = "${LINUX_VERSION}+git${SRCPV}"
 
 COMPATIBLE_MACHINE = "creality-k1"
