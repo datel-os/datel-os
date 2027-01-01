@@ -179,14 +179,20 @@ class UsbBoot:
     def open(self):
         if self.dev is None:
             self.vprint(f"Opening USB device {self.vid:04x}:{self.pid:04x}")
-            self.dev = self.ctx.openByVendorIDAndProductID(self.vid, self.pid)
-            if self.dev is None:
+            dev = self.ctx.openByVendorIDAndProductID(self.vid, self.pid)
+            if dev is None:
                 raise SystemExit(
                     "STOP: Ingenic USB BOOT device a108:eaef not found. Hold BOOT, "
                     "press RESET, release RESET then BOOT; check the cable (data, not "
                     "charge-only) and that the printer is powered on."
                 )
-            self.dev.claimInterface(0)
+            self.dev = dev
+            try:
+                dev.claimInterface(0)
+            except Exception:
+                # Do not leave a half-open device that later calls take as ready.
+                self.release_device()
+                raise
 
     def ctrl_out(self, request, param=0, data=b"", timeout=1000):
         self.open()
@@ -257,19 +263,49 @@ class UsbBoot:
         time.sleep(1)
         self.run_stage2(uboot)
 
-    def reopen_after_uboot(self, timeout=15.0, poll=0.5):
-        """Close the mask-ROM handle and wait for U-Boot's USB device."""
+    def _device_present(self):
+        """True while a device with our VID/PID is still enumerated."""
+        try:
+            for dev in self.ctx.getDeviceList(skip_on_error=True):
+                try:
+                    if dev.getVendorID() == self.vid and dev.getProductID() == self.pid:
+                        return True
+                finally:
+                    try:
+                        dev.close()
+                    except Exception:
+                        pass
+        except Exception:
+            # If the list cannot be read, fall back to the settle delay.
+            return False
+        return False
+
+    def reopen_after_uboot(self, timeout=15.0, poll=0.5, settle=2.0):
+        """Close the mask-ROM handle and wait for U-Boot's USB device.
+
+        The mask ROM device stays listed for a moment after VR_PROGRAM_START2
+        and can still be opened; opening it would end the wait on the device
+        that is about to disappear. Wait until it has gone (or at most
+        ``settle`` seconds), then poll for the re-enumerated device, catching
+        USB errors while the bus changes.
+        """
         self.release_device()
+        gone_deadline = time.monotonic() + max(0.0, settle)
+        while time.monotonic() < gone_deadline and self._device_present():
+            time.sleep(min(poll, 0.1))
         deadline = time.monotonic() + timeout
+        usb_error = getattr(self.usb1, "USBError", Exception)
+        caught = (SystemExit, OSError, usb_error)
         last_error = None
         while True:
             try:
                 self.open()
                 return
-            except SystemExit as exc:
+            except caught as exc:
                 last_error = exc
+                self.release_device()
                 if time.monotonic() >= deadline:
-                    raise
+                    raise last_error
                 time.sleep(poll)
 
     def ensure_mmc(self):

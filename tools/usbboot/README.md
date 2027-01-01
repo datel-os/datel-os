@@ -74,8 +74,9 @@ the WinUSB driver with [Zadig](https://zadig.akeo.ie/) before `usbboot.py` can
 open it. It requires Ingenic's `spl.bin` and `uboot.bin` in `--uboot-dir`
 (default: this directory) for `--uboot`. When `--uboot` is combined with
 `--read-ota`, `--swap-ota`, `--force-swap-ota` or `--dump-partition`, the
-helper closes the mask-ROM handle, waits for the re-enumerated USB device
-(up to 15 s) and opens it again before sending MMC requests.
+helper closes the mask-ROM handle, waits for the mask-ROM device to disappear
+(or at most 2 s) and then for the re-enumerated USB device (up to 15 s),
+retrying transient USB open errors, before sending MMC requests.
 
 **Hardware verification:** the original C tool was used on the S12 board on
 14 November 2026 as described above. The Python helper has passed its
