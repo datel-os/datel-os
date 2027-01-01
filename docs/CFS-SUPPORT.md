@@ -1,6 +1,6 @@
 # CFS (Creality Filament System) support
 
-Status: **not implemented** (2026-12-27). Datel OS does not drive a CFS unit.
+Status: **not implemented** (1 January 2027). Datel OS does not drive a CFS unit.
 This note records what is known about the K1-series CFS kit, the community
 protocol work and what is missing in Datel OS.
 
@@ -93,16 +93,16 @@ All external; verify against your own hardware.
 - Creality's Hi/Klipper firmware sources and the stock `Creality-K1-CFS-KAMP`
   notes - required start order (`BOX_START_PRINT` plus
   `BOX_START_PRINT_EXTRUDE_MATERIAL START_PRINT=8` before purge).
-- Local Datel OS repository: kernel config, `k1os_kalico.cfg`, `docs/KALICO.md`.
+- In this repository: `k1os_kalico.cfg` and [KALICO.md](KALICO.md).
 
 ## Missing pieces in Datel OS
 
-1. **Kernel USB serial driver is missing.** The provided kernel configuration
-   has `CONFIG_USB_SERIAL` disabled, so a CH340/CH341 adapter never appears as
-   `/dev/ttyUSB*`. `CONFIG_USB_SERIAL_CH341` (and its dependencies) would need
-   to be added to `meta-creality-k1/recipes-kernel/linux/files/k1c-extra.cfg`
-   and the kernel/modules rebuilt. A CAN-based CFS-C would need SocketCAN
-   support instead.
+1. **Kernel USB serial driver is missing.** The kernel is built without
+   `CONFIG_USB_SERIAL`, so a CH340/CH341 adapter never appears as
+   `/dev/ttyUSB*`. `CONFIG_USB_SERIAL` and `CONFIG_USB_SERIAL_CH341` would have
+   to be added to `k1_defconfig` in
+   [datel-os/k1-linux](https://github.com/datel-os/k1-linux). A CAN-based CFS-C
+   would need SocketCAN support instead.
 2. **zklippy does not load Python Klipper extras.** The community CFS/T0-T3
    implementations are Python Klipper extras (`creality_cfs.py`, AFC,
    SimpleAF). zklippy does not support `gcode_shell_command` or
@@ -110,7 +110,7 @@ All external; verify against your own hardware.
    `datel-os-vX.Y.Z-zklippy-src.tar.gz` (see [LICENSES.md](LICENSES.md)).
 3. **No CFS start hook.** Datel OS's `[gcode_macro T0]` is an empty single-tool
    shim, the stock `START_PRINT`/`gcode_macro.cfg` knows nothing about CFS
-   preparation, and the Cura profile is single-material. A Moonraker/Mainsail
+   preparation. A Moonraker/Mainsail
    start bypasses the Creality local service that would normally arm the box,
    feed the selected slot and prepare the cutter/purge.
 4. **No CFS UI or management API.** There is no Datel OS component for slot
