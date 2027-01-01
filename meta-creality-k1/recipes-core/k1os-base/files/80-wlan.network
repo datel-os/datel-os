@@ -7,3 +7,5 @@ DHCP=yes
 [DHCPv4]
 # Identify to the router by MAC, as stock's udhcpc does, so it hands out the same lease.
 ClientIdentifier=mac
+# The hostname is already set by the image; do not log "Could not set hostname".
+UseHostname=false
