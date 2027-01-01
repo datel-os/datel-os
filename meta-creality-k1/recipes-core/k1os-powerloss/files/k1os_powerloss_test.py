@@ -241,7 +241,7 @@ def gcode_commands(lines: List[str]) -> List[str]:
 
 GCODE_LINE_RE = re.compile(
     r"^(?:[GMT]\d+|SET_PRINT_STATS_INFO\b|START_PRINT\b|END_PRINT\b|"
-    r"RESPOND\b|M117\b|BED_MESH_PROFILE\b|POWERLOSS_RESUME_PREPARE\b)"
+    r"RESPOND\b|M117\b|BED_MESH_PROFILE\b|POWERLOSS_RESUME_HOME\b|POWERLOSS_RESUME_PREPARE\b)"
 )
 
 
@@ -450,6 +450,29 @@ def test_store_and_validation(mod: Any) -> None:
         # atomic write leaves no temp files
         names = os.listdir(store.dir)
         assert names == ["checkpoint.json"], names
+        # Concurrent writers use unique temporary files and never collide.
+        # Windows refuses os.replace over a destination another writer has open,
+        # so the crash-reproducing race is exercised on POSIX only.
+        if os.name != "nt":
+            conc_path = os.path.join(store.dir, "concurrent.json")
+            barrier = threading.Barrier(3)
+            errors = []
+            def writer(tag):
+                barrier.wait()
+                for i in range(25):
+                    try:
+                        mod.atomic_write_bytes(conc_path, (f"{tag}-{i}" * 100).encode())
+                    except Exception as exc:  # pragma: no cover - failure detail
+                        errors.append(exc)
+            threads = [threading.Thread(target=writer, args=(tag,)) for tag in ("a", "b")]
+            for t in threads: t.start()
+            barrier.wait()
+            for t in threads: t.join()
+            assert not errors, errors
+            assert open(conc_path, "rb").read().decode().startswith(("a-24", "b-24"))
+            assert not [n for n in os.listdir(store.dir) if ".tmp" in n], os.listdir(store.dir)
+        # The temporary file name is unique per write (mkstemp, not PID).
+        assert "tempfile.mkstemp" in open(mod.__file__, encoding="utf-8").read()
 
         # missing file
         empty = mod.CheckpointStore(os.path.join(tmp, "empty"))
@@ -671,9 +694,11 @@ def test_scanner_and_generator(mod: Any) -> None:
         # temperature fallback from the last M104/M140 before the cut
         assert "M140 S60" in cmds_o and "M104 S140" in cmds_o
         assert "M190 S60" in cmds_o and "M109 S215" in cmds_o
-        assert "G28" in cmds_o
-        # saved "default" mesh loaded through the helper macro, right after G28
-        assert cmds_o[cmds_o.index("G28") + 1] == "POWERLOSS_RESUME_PREPARE"
+        home_o = [c for c in cmds_o if c.startswith("POWERLOSS_RESUME_HOME ")]
+        assert home_o == ["POWERLOSS_RESUME_HOME Z=0.4 LIFT=10"], home_o
+        assert not any(c == "G28" or c.startswith("G28 ") for c in cmds_o)
+        # saved "default" mesh loaded through the helper macro, right after safe home
+        assert cmds_o[cmds_o.index(home_o[0]) + 1] == "POWERLOSS_RESUME_PREPARE"
         # relative E restored after the preamble, no G92 E<nonzero> carry
         assert "G92 E0" in cmds_o
         assert not any(c.startswith("G92 E") and c != "G92 E0" for c in cmds_o)
@@ -806,7 +831,8 @@ def test_scanner_and_generator(mod: Any) -> None:
         cmds_n = gcode_commands(lines_n)
         assert "G92 E1" in cmds_n  # E at the cut = 1.0
         body_index = cmds_n.index("G1 X20 Y20 E2.0")
-        assert cmds_n.index("G92 E1") > cmds_n.index("G28")
+        home_n = next(i for i, c in enumerate(cmds_n) if c.startswith("POWERLOSS_RESUME_HOME "))
+        assert cmds_n.index("G92 E1") > home_n
         assert cmds_n.index("G92 E1") < body_index
         assert cmds_n[body_index - 1] == "G1 F3000"  # feedrate restored
         assert "G1 X20 Y10 E1.0" not in cmds_n  # already printed
@@ -833,14 +859,16 @@ def test_scanner_and_generator(mod: Any) -> None:
         cmds_nt = gcode_commands(resume_lines(resume_nt))
         for heat in ("M104 S140", "M109 S210", "M140 S60", "M190 S60"):
             assert heat not in cmds_nt, heat
-        assert "G28" in cmds_nt
+        assert any(c.startswith("POWERLOSS_RESUME_HOME ") for c in cmds_nt)
+        assert not any(c == "G28" or c.startswith("G28 ") for c in cmds_nt)
         # mesh helper macro can be disabled with an empty option
         resume_nm = os.path.join(gcodes, "nomesh.gcode")
         mod.generate_resume_file(no_temp, "notemp.gcode", resume_nm, cp_nt,
                                  {"mesh_macro": "", "prime_mm": 0, "retract_mm": 0})
         cmds_nm = gcode_commands(resume_lines(resume_nm))
         assert "POWERLOSS_RESUME_PREPARE" not in cmds_nm
-        assert not any(c.startswith("G1 E") for c in cmds_nm[:cmds_nm.index("G28") + 2])
+        home_nm = next(i for i, c in enumerate(cmds_nm) if c.startswith("POWERLOSS_RESUME_HOME "))
+        assert not any(c.startswith("G1 E") for c in cmds_nm[:home_nm + 2])
 
         # --- generation failure leaves no resume file or temp file
         missing_resume = os.path.join(gcodes, "k1os_powerloss_resume_missing_00000000.gcode")
@@ -1666,6 +1694,13 @@ def test_cfg_and_registration(mod: Any, cfg_path: str) -> None:
                    r"gcode:\s*\n\s*\{action_call_remote_method\(\"" + method + r"\"\)\}")
         assert re.search(pattern, cfg), f"macro {macro} missing or malformed"
     # internal mesh helper macro; load the default mesh only if it exists
+    assert "[gcode_macro POWERLOSS_RESUME_HOME]" in cfg
+    # Safe resume homing: lift first, home X/Y only, restore saved Z; never G28 Z.
+    home_macro = cfg.split("[gcode_macro POWERLOSS_RESUME_HOME]", 1)[1].split("[gcode_macro ", 1)[0]
+    assert "FORCE_MOVE STEPPER=stepper_z DISTANCE={ns.lift} VELOCITY=10" in home_macro
+    assert "G28 X Y" in home_macro
+    assert "SET_KINEMATIC_POSITION Z={saved_z + ns.lift + ns.z_safe} SET_HOMED=z" in home_macro
+    assert "G28 Z" not in home_macro and "G28\n" not in home_macro
     assert "[gcode_macro POWERLOSS_RESUME_PREPARE]" in cfg
     assert "BED_MESH_PROFILE LOAD=default" in cfg
     assert "'default' in printer.bed_mesh.profiles" in cfg
@@ -1686,8 +1721,8 @@ def test_cfg_and_registration(mod: Any, cfg_path: str) -> None:
                   "/server/k1os/powerloss/disable", "/server/k1os/powerloss/checkpoint"):
         assert route in server.endpoints, route
     assert "server:klippy_ready" in server.events and "server:klippy_disconnect" in server.events
-    # defaults with an empty config
-    assert comp.enabled is True
+    # defaults with an empty config: opt-in, nothing written until enabled
+    assert comp.enabled is False
     assert comp.auto_resume is False
     assert comp.interval == 10.0
     assert comp.checkpoint_dir == mod.DEFAULT_CHECKPOINT_DIR
@@ -1699,10 +1734,39 @@ def test_cfg_and_registration(mod: Any, cfg_path: str) -> None:
 
 # ---------------------------------------------------------------------------
 
+async def test_close_waits_for_save(mod: Any) -> None:
+    with tempfile.TemporaryDirectory(prefix="k1os-pl-close-") as tmp:
+        comp, srv, klippy, cfg, gcodes, ckpt_dir = build_component(mod, tmp)
+        comp._loop = asyncio.get_running_loop()
+        started = threading.Event()
+        release = threading.Event()
+        real_save = comp.store.save
+        def slow_save(data):
+            started.set()
+            assert release.wait(5.0), "test release timeout"
+            real_save(data)
+        comp.store.save = slow_save
+        task = comp._spawn(comp._save_record(base_checkpoint(gcodes, "close.gcode", 10)))
+        deadline = asyncio.get_running_loop().time() + 2.0
+        while not started.is_set() and asyncio.get_running_loop().time() < deadline:
+            await asyncio.sleep(0.01)
+        assert started.is_set()
+        closing = asyncio.create_task(comp.close())
+        await asyncio.sleep(0.05)
+        assert not closing.done(), "close() returned while the worker save was still running"
+        release.set()
+        await asyncio.wait_for(closing, 5.0)
+        assert closing.done()
+        assert not [n for n in os.listdir(ckpt_dir) if ".tmp" in n]
+        assert os.path.exists(comp.store.path)
+    print("  ok: close waits for an in-flight checkpoint save")
+
+
 async def async_main(mod: Any) -> None:
     await test_state_machine(mod)
     await test_resume_flow(mod)
     await test_corrupt_and_unsafe_checkpoints(mod)
+    await test_close_waits_for_save(mod)
 
 
 def main() -> int:

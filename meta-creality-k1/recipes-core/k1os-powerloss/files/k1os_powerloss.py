@@ -31,6 +31,7 @@ import logging
 import math
 import os
 import re
+import tempfile
 import time
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
@@ -56,6 +57,7 @@ DEFAULT_RESUME_OPTIONS: Dict[str, float] = {
     "purge_y": 10.0,
     "travel_feedrate": 6000.0,
     "z_feedrate": 600.0,
+    "safe_lift_mm": 10.0,
 }
 # Klipper macro called by the resume G-code after G28. It loads the saved
 # "default" bed mesh when one exists (bed_mesh does not auto-load it unless
@@ -178,12 +180,18 @@ def fsync_directory(path: str) -> None:
 
 
 def atomic_write_bytes(path: str, data: bytes, mode: int = 0o644) -> None:
-    """Write data to path atomically and durably (tmp + fsync + rename)."""
+    """Write data to path atomically and durably (unique tmp + fsync + rename)."""
     directory = os.path.dirname(os.path.abspath(path))
     os.makedirs(directory, exist_ok=True)
-    tmp = f"{path}.tmp.{os.getpid()}"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    # mkstemp guarantees a unique temporary file even when two worker threads
+    # (for example a cancelled checkpoint save and a completion save) overlap.
+    fd, tmp = tempfile.mkstemp(
+        prefix=f".{os.path.basename(path)}.", suffix=".tmp", dir=directory)
     try:
+        try:
+            os.chmod(tmp, mode)
+        except OSError:
+            pass
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
             handle.flush()
@@ -940,6 +948,13 @@ def build_resume_preamble(plan: Dict[str, Any], checkpoint: Dict[str, Any],
     # layer itself is that high, so the move stays inside the K1's Z travel).
     z_park = min(max(layer_z + 3.0, 5.0), max(layer_z, 249.0))
 
+    pos = checkpoint.get("position")
+    saved_z = _finite(pos.get("z")) if isinstance(pos, dict) else None
+    if saved_z is None:
+        saved_z = layer_z
+    saved_z = _clamp(saved_z, 0.1, 249.0)
+    safe_lift = _clamp(_finite(options.get("safe_lift_mm"), 10.0) or 10.0, 0.0, 100.0)
+
     xy = _valid_xy(checkpoint.get("position"))
     if plan.get("strategy") == "layer" and plan.get("cut_layer_index") == 0:
         # Resuming at the very first layer: the saved toolhead position is
@@ -956,20 +971,25 @@ def build_resume_preamble(plan: Dict[str, Any], checkpoint: Dict[str, Any],
     purge_y = _finite(options.get("purge_y"), 10.0) or 0.0
 
     lines: List[str] = [
-        "; k1os-powerloss preamble: heat, home, prime above the print, restore state",
+        "; k1os-powerloss preamble: heat, safe XY home, prime above the print, restore state",
         "M117 Resuming print...",
     ]
     if bed_target > 0:
         lines.append(f"M140 S{_fmt_num(bed_target, 1)}")
     if ext_target > 0:
         # Heat only to 140 C or less while homing, as the stock start does, so
-        # the nozzle does not ooze onto the load-cell probing spot.
+        # the nozzle does not ooze onto the print.
         lines.append(f"M104 S{_fmt_num(min(ext_target, 140.0), 1)}")
-    lines.append("G28")
+    # Do not home Z at the bed centre: the part may still be there.  The
+    # helper lifts Z first, homes X/Y only, then restores the saved Z
+    # coordinate (the print's own coordinate system, established by the
+    # accurate probe at print start).  This also preserves the first-layer
+    # height without a G28 Z tap.
+    lines.append(f"POWERLOSS_RESUME_HOME Z={_fmt_num(saved_z, 3)} LIFT={_fmt_num(safe_lift, 1)}")
     if mesh_macro:
         # Load the saved "default" mesh if there is one (no probing here).
         lines.append(mesh_macro)
-    lines.extend(["G90", "M83", f"G1 Z{_fmt_num(z_park, 3)} F{_fmt_num(z_f, 0)}"])
+    lines.extend(["G90", "M83"])
     if bed_target > 0:
         lines.append(f"M190 S{_fmt_num(bed_target, 1)}")
     if ext_target > 0:
@@ -980,8 +1000,8 @@ def build_resume_preamble(plan: Dict[str, Any], checkpoint: Dict[str, Any],
         if speed > 0:
             lines.append(f"M106 S{speed}")
 
-    # Prime in the air above the print (z_park is above the printed part), then
-    # retract and travel to the saved XY at z_park before lowering one layer.
+    # Prime in the air at the lifted safe height above the print, then retract
+    # and travel to the saved XY before lowering one layer.
     if plan["strategy"] == "layer" or xy:
         lines.append(f"G1 X{_fmt_num(purge_x, 3)} Y{_fmt_num(purge_y, 3)} F{_fmt_num(travel_f, 0)}")
         if prime > 0:
@@ -1014,7 +1034,9 @@ def build_resume_preamble(plan: Dict[str, Any], checkpoint: Dict[str, Any],
         "bed_target": bed_target,
         "fan": fan if fan is not None else 0.0,
         "layer_z": layer_z,
-        "z_park": z_park,
+        "saved_z": saved_z,
+        "safe_lift": safe_lift,
+        "home_macro": "POWERLOSS_RESUME_HOME",
         "xy": [xy[0], xy[1]] if xy else None,
         "mesh_macro": mesh_macro,
     }
@@ -1180,7 +1202,7 @@ class K1osPowerLoss:
 
     def __init__(self, config: "ConfigHelper") -> None:
         self.server = config.get_server()
-        self.enabled_cfg = bool(config.getboolean("enabled", True))
+        self.enabled_cfg = bool(config.getboolean("enabled", False))
         self.enabled = self.enabled_cfg
         self.checkpoint_dir = str(config.get("checkpoint_dir", DEFAULT_CHECKPOINT_DIR) or DEFAULT_CHECKPOINT_DIR)
         self.gcodes_dir_cfg = str(config.get("gcodes_dir", "") or "")
@@ -1193,7 +1215,8 @@ class K1osPowerLoss:
         self.beep_cmd = str(config.get("beep_cmd", DEFAULT_BEEP_CMD) or "")
         self.resume_options = dict(DEFAULT_RESUME_OPTIONS)
         for key, option in (("prime_mm", "resume_prime_mm"), ("retract_mm", "resume_retract_mm"),
-                            ("purge_x", "resume_purge_x"), ("purge_y", "resume_purge_y")):
+                            ("purge_x", "resume_purge_x"), ("purge_y", "resume_purge_y"),
+                            ("safe_lift_mm", "resume_safe_lift_mm")):
             value = _finite(self._cfg_float(config, option, self.resume_options[key]))
             if value is not None:
                 self.resume_options[key] = value
@@ -1208,6 +1231,7 @@ class K1osPowerLoss:
         self._resume_lock = asyncio.Lock()
         self._task: Optional[asyncio.Task] = None
         self._tasks: set = set()
+        self._save_futures: set = set()
         self._status: Dict[str, Dict[str, Any]] = {}
         self._klippy_ready = False
         self._job_state: Optional[str] = None
@@ -1281,7 +1305,28 @@ class K1osPowerLoss:
         for task in tasks:
             if not task.done():
                 task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
         self._tasks.clear()
+        # A cancelled task does not stop a worker-thread checkpoint write.
+        # Wait for any save already running so callers can delete/move files.
+        pending = list(self._save_futures)
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        self._save_futures.clear()
+
+    async def _save_record(self, record: Dict[str, Any]) -> None:
+        loop = self._loop or asyncio.get_running_loop()
+        fut = loop.run_in_executor(None, self.store.save, record)
+        self._save_futures.add(fut)
+
+        def _done(_finished: Any) -> None:
+            self._save_futures.discard(fut)
+
+        fut.add_done_callback(_done)
+        # Shield the worker future: cancelling the caller must not cancel or
+        # hide a save that is still writing to eMMC; close() waits for it.
+        await asyncio.shield(fut)
 
     def _spawn(self, coro: Any) -> Optional[asyncio.Task]:
         try:
@@ -1515,7 +1560,7 @@ class K1osPowerLoss:
                 "progress": 1.0 if result == "complete" else 0.0,
             }
             try:
-                await asyncio.to_thread(self.store.save, record)
+                await self._save_record(record)
                 self._checkpoint = record
                 self._load_error = None
             except Exception as exc:
@@ -1596,7 +1641,7 @@ class K1osPowerLoss:
         if reason == "periodic" and signature == active.get("last_sig"):
             return False
         try:
-            await asyncio.to_thread(self.store.save, record)
+            await self._save_record(record)
         except Exception as exc:
             self._last_error = f"cannot write checkpoint: {exc}"
             self._log_throttled("save_fail", "warning", f"{LOG_PREFIX}: {self._last_error}")

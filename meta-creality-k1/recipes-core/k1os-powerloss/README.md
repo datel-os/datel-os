@@ -36,7 +36,7 @@ Runtime files (created on demand, under `/usr/data/k1os/`):
 
 ```ini
 [k1os_powerloss]
-enabled: true
+enabled: false
 checkpoint_dir: /usr/data/k1os/powerloss
 checkpoint_interval: 10
 auto_resume: false
@@ -46,7 +46,7 @@ buzzer: true
 
 | Option | Default | Meaning |
 |---|---|---|
-| `enabled` | `true` | Checkpoint while printing. When `false`, no checkpoints are written, but an existing checkpoint can still be inspected, resumed or discarded. `POWERLOSS_ENABLE`/`POWERLOSS_DISABLE` toggle this at runtime until Moonraker restarts. |
+| `enabled` | `false` | Opt-in: checkpoint while printing. Disabled by default until the eMMC write load and resume behavior have been measured on real prints; enable persistently with `enabled: true` in `[k1os_powerloss]` or for the current Moonraker run with `POWERLOSS_ENABLE`. When `false`, no checkpoints are written, but an existing checkpoint can still be inspected, resumed or discarded. |
 | `checkpoint_dir` | `/usr/data/k1os/powerloss` | Writable directory for `checkpoint.json` and `resume_meta.json`. |
 | `checkpoint_interval` | `10` | Seconds between checkpoints (minimum 2). A periodic checkpoint is written only when something changed: file position, layer, state, heater targets, fan, speed/extrusion factors. Start, pause, unpause and manual checkpoints are written immediately. |
 | `auto_resume` | `false` | If `true`, call the resume automatically once Klipper is ready and the printer is idle. Off by default so a power-up never moves the printer unexpectedly. |
@@ -55,7 +55,8 @@ buzzer: true
 | `beep_cmd` | `/usr/bin/k1os-beep` | Buzzer helper. |
 | `gcodes_dir` | auto | G-code directory. Default: Moonraker `file_manager`'s `gcodes` data folder, normally `/usr/data/k1os/printer_data/gcodes`. Set it explicitly if Klipper's `[virtual_sdcard] path` differs from Moonraker's folder. |
 | `index_layers` | `true` | Index the original file's layers once in a worker thread at print start so checkpoints and status show the layer even when the slicer emits no `SET_PRINT_STATS_INFO`. The index pass only looks at comment markers and `SET_PRINT_STATS_INFO` lines (about a tenth of the work of the scan done at resume time). Set `false` to skip it (resume still finds layers when needed). |
-| `resume_mesh_macro` | `POWERLOSS_RESUME_PREPARE` | Macro called by the resume G-code after `G28` to load the saved `default` bed mesh when present. Set empty to omit the call (the macro lives in `powerloss.cfg`; the name has no digits because Klipper ends a command name at the first digit). |
+| `resume_mesh_macro` | `POWERLOSS_RESUME_PREPARE` | Macro called by the resume G-code after `POWERLOSS_RESUME_HOME` to load the saved `default` bed mesh when present. Set empty to omit the call (the macro lives in `powerloss.cfg`; the name has no digits because Klipper ends a command name at the first digit). |
+| `resume_safe_lift_mm` | `10` | Lift applied with `FORCE_MOVE` before homing X/Y only (clamped so the restored Z stays below 249 mm). Home Z at the bed centre is never run on resume. |
 | `resume_prime_mm` | `3` | Filament primed in the air at the safe Z before resuming. |
 | `resume_retract_mm` | `1` | Retract after priming. |
 | `resume_purge_x`, `resume_purge_y` | `10`, `10` | XY of the priming spot (at the safe Z above the print). |
@@ -79,6 +80,7 @@ reports results with `RESPOND TYPE=echo MSG="..."` in the Mainsail console.
 | `POWERLOSS_ENABLE` | Datel OS: enable power-loss checkpointing until Moonraker restarts |
 | `POWERLOSS_DISABLE` | Datel OS: disable power-loss checkpointing until Moonraker restarts |
 | `POWERLOSS_CHECKPOINT` | Datel OS: save a power-loss checkpoint of the running print now |
+| `POWERLOSS_RESUME_HOME` | Datel OS internal: lift Z, home X and Y only, then restore the saved Z coordinate with `SET_KINEMATIC_POSITION`; never taps Z at the bed centre |
 | `POWERLOSS_RESUME_PREPARE` | Datel OS internal: load the saved `default` bed mesh for a resumed print (no probing; used by the resume file) |
 
 Remote methods registered by the component: `k1os_powerloss_status`,
@@ -258,10 +260,19 @@ into one layer; `;LAYER_CHANGE` layers without numbers are labelled 1..N.
      stock start does), using the checkpoint's live targets, falling back to
      the last `M104`/`M109`/`M140`/`M190` before the cut. With no temperature
      information at all, no heating commands are emitted.
-   - `G28` (home all axes), then the mesh helper macro
-     `POWERLOSS_RESUME_PREPARE` (loads the saved `default` bed mesh if one
-     exists; no probing mid-print), `G90`, `M83`, and a lift to a safe Z:
-     `max(layer_z + 3, 5)` capped at 249 mm (never above the layer itself).
+   - `POWERLOSS_RESUME_HOME Z=<saved_z> LIFT=<resume_safe_lift_mm>`: the
+     helper lifts Z with `FORCE_MOVE` while the axes are unhomed, homes **X
+     and Y only** with `G28 X Y` (never `G28` / `G28 Z`, so the load-cell
+     probe does not tap the middle of the bed where the part may still sit),
+     then sets the Z coordinate to `saved_z + actual_lift`. The saved Z comes
+     from the print's own coordinate system, which was established by
+     `ACCURATE_HOME_Z`/`PROBE HOME=Z` at print start; the resume therefore
+     preserves the first-layer height without a noisy `G28 Z` tap. The helper
+     accounts for the stock `homing_override`'s small `z_safe_g28` lift and
+     clamps the total below 249 mm.
+   - The mesh helper macro `POWERLOSS_RESUME_PREPARE` (loads the saved
+     `default` bed mesh if one exists; no probing mid-print), then `G90`,
+     `M83`.
    - `M190`/`M109` waiting for bed/extruder, `M106 S<fan*255>` if the saved fan
      was above 2%.
    - Prime `resume_prime_mm` in the air at the safe Z at
@@ -333,10 +344,11 @@ Coverage:
 
 Read these before relying on a resume for a valuable print.
 
-- **Resume is experimental and manual by default.** It re-homes and moves the
-  toolhead. Make sure the bed is clear of the old part or that the part is
-  still firmly attached, that the nozzle is clean, and that nothing on the
-  bed has shifted. A cooled part can have warped or detached.
+- **Resume is experimental and manual by default.** It lifts Z and homes X/Y
+  only, then restores the saved Z coordinate; it assumes the Z axis did not
+  slip while power was off. Make sure the part is still firmly attached, that
+  the nozzle is clean, and that nothing on the bed has shifted. A cooled part
+  can have warped or detached. Check the first resumed layer carefully.
 - **Lost or redone layers.** With Klipper layer stats (`layer_source: stats`)
   the partially printed layer is abandoned and printing restarts at the next
   layer: the topmost partial layer may have a gap. Without layer stats the

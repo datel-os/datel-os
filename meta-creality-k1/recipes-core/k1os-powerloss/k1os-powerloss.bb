@@ -31,7 +31,8 @@ do_install() {
     install -D -m 0644 ${WORKDIR}/k1os-powerloss-moonraker.conf ${D}${sysconfdir}/k1os/moonraker.d/k1os-powerloss.conf
     # Macros, included from k1os_kalico.cfg through /usr/share/k1os/powerloss*.cfg.
     install -D -m 0644 ${WORKDIR}/k1os_powerloss.cfg ${D}${datadir}/k1os/powerloss.cfg
+    install -D -m 0644 ${THISDIR}/README.md ${D}${datadir}/doc/k1os-powerloss/README.md
 }
 
-FILES:${PN} += "${bindir}/k1os-powerloss ${datadir}/k1os ${datadir}/moonraker ${sysconfdir}/k1os"
+FILES:${PN} += "${bindir}/k1os-powerloss ${datadir}/k1os ${datadir}/moonraker ${datadir}/doc ${sysconfdir}/k1os"
 RDEPENDS:${PN} += "python3-core"
