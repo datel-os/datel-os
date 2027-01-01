@@ -63,27 +63,24 @@ Write the result into the `SAVE_CONFIG` block.
 | `fan0` | Part cooling (nozzle board) |
 | `fan1` | Chamber fan with the filter (rear) |
 | `fan2` | Auxiliary side fan |
-| mainboard fan | Pin PB2 of the main MCU, in `[multi_pin heater_fans]` together with the hotend fan: it runs while the nozzle is above 40 °C |
+| `mainboard_fan` | Pin PB2 of the main MCU, together with the hotend fan: it runs while the nozzle is above 40 °C |
 
 `M106 P<n>` maps 1:1, so OrcaSlicer's auxiliary fan `P2` is right; the exhaust `P3` is routed to `fan1`. The `output_pin` sliders in Mainsail send raw PWM: `fan1` spins from about 50/255, `fan2` from about 180/255.
 
-### Fan speed feedback
+### Fan speed
 
-There is none: Datel OS knows what a fan was told to do, not whether it turns. **A hotend or mainboard fan that stops is not noticed by itself**, and `rpm` in the status of `heater_fan hotend_fan` is always empty.
+The hotend fan and the mainboard fan have a tachometer, and `rpm` in the status of `heater_fan hotend_fan` and `heater_fan mainboard_fan` is the measured speed. Measured on a K1: about 12,000 rpm and 3,800 rpm. The chamber, auxiliary and part cooling fans have none in Creality's configuration.
 
-The wiring is there. Creality's configuration names two tachometer inputs, the same on the K1, K1C, K1 SE and K1 Max:
+| Fan | Pin | Tachometer |
+|---|---|---|
+| hotend fan | `nozzle_mcu:PB5` | `nozzle_mcu:PB4` |
+| mainboard fan | `PB2` of the main MCU | `PC6` of the main MCU |
 
-| Fan | Tachometer input |
-|---|---|
-| hotend fan | `nozzle_mcu:PB4` |
-| mainboard fan | `PC6` of the main MCU |
+The pins are the same in the stock configurations of the K1, K1C, K1 SE and K1 Max. `/usr/share/k1os/fan_tachometer.cfg` gives each fan a section of its own, where stock switches both as one pin; they still run together, above 40 °C at the nozzle. `k1os-kalico-config` includes the file from `printer.cfg`, but only when the fans there are as in the stock file.
 
-Stock reads them with its own module `fan_feedback` and the MCU commands `config_fancheck` and `query_fancheck`; neither zklippy nor the open MCU firmware has those. The MCU firmware does have Klipper's pulse counter (`CONFIG_WANT_PULSE_COUNTER=y` on all three boards), so what is missing is the host's half: `pulse_counter` and the fan tachometer in zklippy. One `heater_fan` switches both fans and has room for one tachometer, so the mainboard fan would need a section of its own as well. None of this has been tried on a printer.
-
-Do not add these to `printer.cfg`:
-
-- `tachometer_pin`: zklippy refuses it in any fan section ("is not supported") and Klipper does not start.
-- `[fan_feedback]` from stock: zklippy has no such module. The conversion of a stock configuration removes it.
+- **Nothing acts on the speed yet**: a fan that stops shows 0 rpm and the print goes on.
+- Do not write `tachometer_pin` into `printer.cfg` itself. Both slots share that file, and Datel OS up to 1.9.0 does not start Klipper with it.
+- `[fan_feedback]` from stock stays removed: zklippy has no such module.
 
 ## Known behaviour
 

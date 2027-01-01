@@ -297,6 +297,11 @@ def add_extruder_run_current(path):
 # mcu_baud is the main MCU's rate, written by the k1-mcu-firmware recipe from
 # the firmware's own configuration (printer.cfg's [mcu], from the stock file,
 # says 230400); a release whose firmware still runs at 230400 must not see it.
+#
+# fan_tachometer gives the hotend and the mainboard fan a section each, which
+# only fits the stock way of switching them (stock_heater_fans); a zklippy
+# without tachometers refuses it.
+FAN_TACHOMETER = "/usr/share/k1os/fan_tachometer*.cfg"
 OVERRIDES = (
     ("/usr/share/k1os/mcu_baud*.cfg",
      "# Added by kalico-config: the main MCU's rate, which the firmware of\n"
@@ -304,8 +309,27 @@ OVERRIDES = (
     ("/usr/share/k1os/pause_resume*.cfg",
      "# Added by kalico-config: PAUSE and RESUME of Datel OS, in place of those\n"
      "# in gcode_macro.cfg, and the dialog when the filament runs out.\n"),
+    (FAN_TACHOMETER,
+     "# Added by kalico-config: the speed of the hotend and the mainboard fan\n"
+     "# from their tachometers (it overrides [heater_fan hotend_fan] above).\n"),
 )
 SAVE_CONFIG_MARK = "#*# <---------------------- SAVE_CONFIG ---------------------->"
+
+
+def stock_heater_fans(text):
+    """Does printer.cfg switch the hotend and the mainboard fan as stock does,
+    as one pin? With any other arrangement, fan_tachometer.cfg would use a pin
+    twice and Klipper would not start."""
+    used = {}
+    for name, lines in sections(text.partition(SAVE_CONFIG_MARK)[0]):
+        body = re.sub(r"[ \t]|#.*", "", "".join(lines[1:])).replace("=", ":")
+        # the nozzle board has a PB2 and the main board a PB5 as well
+        if name and (name == "heater_fan mainboard_fan" or re.search(
+                r"nozzle_mcu:PB5\b|(?<!_mcu:)\bPB2\b|multi_pin:heater_fans\b", body)):
+            used[name] = body.split("\n")
+    return (sorted(used) == ["heater_fan hotend_fan", "multi_pin heater_fans"]
+            and "pins:nozzle_mcu:PB5,PB2" in used["multi_pin heater_fans"]
+            and "pin:multi_pin:heater_fans" in used["heater_fan hotend_fan"])
 
 
 def add_override_includes(path):
@@ -316,6 +340,8 @@ def add_override_includes(path):
         return
     text = open(path).read()
     names = [n for n, _ in OVERRIDES if glob.glob(n) and n not in text]
+    if FAN_TACHOMETER in names and not stock_heater_fans(text):
+        names.remove(FAN_TACHOMETER)
     if not names:
         return
     add = "\n".join(c + "[include %s]\n" % n for n, c in OVERRIDES if n in names)
