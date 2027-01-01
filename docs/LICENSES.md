@@ -17,6 +17,7 @@ Our code, recipes, scripts, documentation and artwork are under the MIT license 
 | Four fixes (error answers of Tornado, long uploads, updates during a calibration, bouncing filament sensors) | MIT | after [peva3/K1C-Next-Gen](https://github.com/peva3/K1C-Next-Gen), a fork of Datel OS |
 | The K1 SE's panel in the kernel's st7701 driver | GPL-2.0 | peva3, [K1C-Next-Gen](https://github.com/peva3/K1C-Next-Gen), taken into [datel-os/k1-linux](https://github.com/datel-os/k1-linux/pull/42) |
 | The load cells' tare on the first start (`k1os-first-tare`) | MIT | after the same project |
+| The Cura printer definition of the K1C in `profiles/cura/` (not in the image) | LGPL-3.0 | after UltiMaker's definition of the K1 Max (Itay Grudev) in [Ultimaker/Cura](https://github.com/Ultimaker/Cura) |
 | Yocto poky, meta-openembedded | MIT and per-package licenses | upstream |
 
 Neither the image nor a release contains the stock bootloader (SPL, U-Boot), the RTOS `zero.bin` of the third core, or the contents of partition `mmcblk0p9`. Nothing is taken from the unlicensed pellcorp/creality repository.
