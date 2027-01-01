@@ -1,0 +1,3 @@
+freq,psd_x,psd_y,psd_z,psd_xyz,accel_per_hz
+1.0,1.0e-4,2.0e-4,3.0e-4,6.0e-4,75.0
+1.5,1.1e-4,not-a-number,3.1e-4,6.0e-4,75.0

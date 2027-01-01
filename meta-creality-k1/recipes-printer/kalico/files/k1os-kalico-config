@@ -226,6 +226,9 @@ LATER_INCLUDES = (
      "# Phase correction of the X/Y motors' microstep error (zklippy):\n"
      "# PHASE_CORRECTION_CALIBRATE measures it with the toolhead's accelerometer,\n"
      "# after that it is on.\n"),
+    ("/usr/share/k1os/diagnostics*.cfg",
+     "# Diagnostics macros: DIAG_STATUS and DIAG_MESH, handled by Moonraker's\n"
+     "# k1os_diagnostics component; resonance graphs come from `k1os-diag`.\n"),
 )
 
 

@@ -1,0 +1,634 @@
+#!/usr/bin/env python3
+"""k1os-diag: mechanical/vibration diagnostics for Datel OS.
+
+Commands:
+  status     printer summary via Moonraker (temps, MCUs, TMC flags, shaper,
+             bed mesh, ADXL, last resonance report); --json for scripting
+  mesh       bed mesh statistics, high/low spots, profile checks and advice
+             (replaces BED_MESH_CHECK, which zklippy does not provide)
+  analyze    offline analysis of Klipper resonance CSVs (PSD and raw data):
+             text summary, JSON and SVG graph; no printer or numpy needed
+  resonance  run TEST_RESONANCES AXIS=X / AXIS=Y through Moonraker and
+             analyse the CSV files; refuses to move without --yes
+
+Uses only the Python standard library.  The CLI talks to Moonraker's HTTP API
+(default http://127.0.0.1:7125, override with --api-url or K1OS_MOONRAKER_URL).
+No credentials/serials/addresses are stored or printed.
+
+MIT License, part of Datel OS.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import platform
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+# The installed root filesystem is read-only and host checkouts should stay
+# clean; the imported core module is small, skip writing .pyc files.
+sys.dont_write_bytecode = True
+
+DEFAULT_API_URL = os.environ.get("K1OS_MOONRAKER_URL", "http://127.0.0.1:7125")
+DEFAULT_OUTPUT_DIR = "/usr/data/k1os/diagnostics"
+DEFAULT_MIN_FREQ = 5.0
+DEFAULT_MAX_FREQ = 150.0
+
+EXIT_OK = 0
+EXIT_ERROR = 1
+EXIT_BAD_INPUT = 2
+EXIT_CONSENT = 3
+
+
+def _load_core():
+    """Import k1os_diag_core from the installed library or next to this script."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        os.environ.get("K1OS_DIAG_LIB", ""),
+        here,
+        "/usr/share/moonraker/moonraker/components",
+    ]
+    for path in candidates:
+        if not path:
+            continue
+        if os.path.isfile(os.path.join(path, "k1os_diag_core.py")):
+            if path not in sys.path:
+                sys.path.insert(0, path)
+            break
+    try:
+        import k1os_diag_core as core  # type: ignore
+        return core
+    except ImportError as exc:
+        sys.stderr.write(
+            "k1os-diag: cannot import k1os_diag_core.py "
+            "(looked next to the script and in /usr/share/moonraker/moonraker/"
+            "components; set K1OS_DIAG_LIB to override): %s\n" % exc)
+        raise SystemExit(EXIT_ERROR)
+
+
+class ApiError(Exception):
+    pass
+
+
+class Moonraker:
+    def __init__(self, base_url: str, timeout: float = 6.0) -> None:
+        self.base = (base_url or DEFAULT_API_URL).rstrip("/")
+        self.timeout = timeout
+
+    def _request(self, method: str, path: str, params=None, payload=None,
+                 timeout=None):
+        url = self.base + path
+        if params:
+            url += "?" + urllib.parse.urlencode(list(params))
+        data = None
+        headers = {"Accept": "application/json"}
+        if payload is not None:
+            data = json.dumps(payload).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        request = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(request, timeout=timeout or self.timeout) as resp:
+                body = resp.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as exc:
+            body = ""
+            try:
+                body = exc.read().decode("utf-8", "replace")
+            except Exception:
+                pass
+            message = body.strip() or str(exc)
+            try:
+                parsed = json.loads(body)
+                if isinstance(parsed, dict) and "error" in parsed:
+                    err = parsed["error"]
+                    message = err.get("message", message) if isinstance(err, dict) else str(err)
+            except ValueError:
+                pass
+            raise ApiError("%s %s failed (HTTP %d): %s" % (method, path, exc.code, message))
+        except (urllib.error.URLError, OSError) as exc:
+            raise ApiError("cannot reach Moonraker at %s: %s" % (self.base, exc))
+        try:
+            parsed = json.loads(body) if body.strip() else {}
+        except ValueError:
+            raise ApiError("Moonraker returned invalid JSON for %s" % path)
+        if isinstance(parsed, dict) and "error" in parsed:
+            err = parsed["error"]
+            if isinstance(err, dict):
+                code = err.get("code", 500)
+                # Moonraker uses code 200 on some successful request wrappers.
+                if code != 200:
+                    raise ApiError(str(err.get("message", err)))
+            elif err:
+                raise ApiError(str(err))
+        if isinstance(parsed, dict) and "result" in parsed:
+            return parsed["result"]
+        return parsed
+
+    def get(self, path: str, params=None, timeout=None):
+        return self._request("GET", path, params=params, timeout=timeout)
+
+    def post(self, path: str, payload=None, timeout=None):
+        return self._request("POST", path, payload=payload or {}, timeout=timeout)
+
+    def query_objects(self, objects) -> dict:
+        params = []
+        for name, fields in objects.items():
+            if fields:
+                params.append((name, ",".join(fields)))
+            else:
+                params.append((name, ""))
+        result = self.get("/printer/objects/query", params)
+        if isinstance(result, dict):
+            status = result.get("status")
+            if isinstance(status, dict):
+                return status
+            return result
+        return {}
+
+    def object_list(self):
+        try:
+            result = self.get("/printer/objects/list")
+            if isinstance(result, dict) and isinstance(result.get("objects"), list):
+                return [str(item) for item in result["objects"]]
+        except ApiError:
+            pass
+        return []
+
+
+# ---------------------------------------------------------------------------
+# status / mesh
+# ---------------------------------------------------------------------------
+
+
+def cmd_status(args, core) -> int:
+    api = Moonraker(args.api_url, args.timeout)
+    objects = api.object_list()
+    raw_status = {}
+    extra_errors = []
+    try:
+        raw_status = api.query_objects(core.STATUS_QUERY)
+    except ApiError as exc:
+        extra_errors.append("Klipper query failed: %s" % exc)
+    info = {}
+    try:
+        got = api.get("/printer/info")
+        if isinstance(got, dict):
+            info = got
+    except ApiError as exc:
+        if not raw_status:
+            raise
+        extra_errors.append(str(exc))
+    recent = []
+    try:
+        store = api.get("/server/gcode_store", params=[("count", "60")])
+        if isinstance(store, dict):
+            recent = core.extract_error_lines(store.get("gcode_store") or [])
+    except ApiError:
+        recent = []
+    recent.extend(extra_errors)
+    latest = core.read_latest_report(args.output_dir)
+    summary = core.build_status(
+        raw_status,
+        object_list=objects,
+        info=info,
+        kernel=platform.release(),
+        recent_errors=recent,
+        latest_resonance=latest,
+        output_dir=args.output_dir,
+    )
+    if args.json:
+        print(json.dumps(summary, indent=2, sort_keys=True))
+    else:
+        sys.stdout.write(summary["text"])
+    return EXIT_OK
+
+
+def cmd_mesh(args, core) -> int:
+    api = Moonraker(args.api_url, args.timeout)
+    raw = api.query_objects({
+        "bed_mesh": core.STATUS_QUERY["bed_mesh"],
+        "toolhead": ["axis_maximum", "axis_minimum"],
+    })
+    thresholds = {}
+    for key, attr in (
+        ("warn_range", "warn_range"),
+        ("warn_deviation", "warn_deviation"),
+        ("spot_threshold", "spot_threshold"),
+        ("adjacent_threshold", "adjacent_threshold"),
+    ):
+        val = getattr(args, attr, None)
+        if val is not None:
+            thresholds[key] = val
+    toolhead = raw.get("toolhead") if isinstance(raw.get("toolhead"), dict) else {}
+    mesh = core.analyze_mesh(
+        raw.get("bed_mesh"),
+        thresholds=thresholds,
+        axis_limits={
+            "axis_maximum": toolhead.get("axis_maximum"),
+            "axis_minimum": toolhead.get("axis_minimum"),
+        },
+    )
+    if args.json:
+        print(json.dumps(mesh, indent=2, sort_keys=True))
+    else:
+        sys.stdout.write(mesh["text"])
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------
+# analyze
+# ---------------------------------------------------------------------------
+
+
+def cmd_analyze(args, core) -> int:
+    items = []
+    for path in args.files:
+        if not os.path.isfile(path):
+            sys.stderr.write("k1os-diag analyze: no such file: %s\n" % path)
+            return EXIT_BAD_INPUT
+        if args.axis:
+            items.append((args.axis, path))
+        else:
+            items.append(path)
+    try:
+        result, plot_data = core.analyze_files(
+            items, min_freq=args.min_freq, max_freq=args.max_freq)
+    except core.DiagError as exc:
+        sys.stderr.write("k1os-diag analyze: %s\n" % exc)
+        return EXIT_BAD_INPUT
+    artifacts = None
+    if args.output:
+        try:
+            artifacts = core.write_report(result, plot_data, args.output, label=args.label)
+        except OSError as exc:
+            sys.stderr.write("k1os-diag analyze: cannot write report to %s: %s\n"
+                             % (args.output, exc))
+            return EXIT_ERROR
+        result = dict(result)
+        result["artifacts"] = artifacts
+    if args.json:
+        print(json.dumps(result, indent=2, sort_keys=True))
+    else:
+        sys.stdout.write(result.get("text") or core.format_analysis_text(result))
+        if artifacts:
+            print("Reports:")
+            print("  text: %s" % artifacts["txt_dated"])
+            print("  json: %s" % artifacts["json_dated"])
+            print("  svg:  %s" % artifacts["svg_dated"])
+            print("Latest copies: %s_latest.{txt,json,svg}" % os.path.join(args.output, args.label))
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------
+# resonance
+# ---------------------------------------------------------------------------
+
+
+def _normalise_axis(token: str) -> str:
+    low = token.strip().lower().replace(" ", "")
+    if low in ("x", "y"):
+        return low
+    parts = low.split(",")
+    if len(parts) == 2:
+        try:
+            dx, dy = float(parts[0]), float(parts[1])
+        except ValueError:
+            raise ValueError("invalid axis %r (use X, Y or a direction like 1,1)" % token)
+        if abs(dx) > 1.001 or abs(dy) > 1.001 or (dx == 0.0 and dy == 0.0):
+            raise ValueError("invalid axis direction %r" % token)
+        return "%g,%g" % (dx, dy)
+    raise ValueError("invalid axis %r (use X, Y or a direction like 1,1)" % token)
+
+
+def _parse_cli_axes(values) -> list:
+    if not values:
+        return ["x", "y"]
+    tokens = []
+    for value in values:
+        text = str(value).strip()
+        if not text:
+            continue
+        if ";" in text:
+            tokens.extend(part for part in text.split(";") if part.strip())
+        elif "," in text and all(part.strip().lower() in ("x", "y") for part in text.split(",")):
+            tokens.extend(part for part in text.split(",") if part.strip())
+        else:
+            tokens.append(text)
+    axes = []
+    for token in tokens:
+        norm = _normalise_axis(token)
+        if norm not in axes:
+            axes.append(norm)
+    if not axes:
+        raise ValueError("no axes selected")
+    return axes
+
+
+def _axis_label(axis: str) -> str:
+    return axis.upper() if axis in ("x", "y") else axis
+
+
+def _resonance_preflight(api: Moonraker, core, axes, calibrate: bool):
+    objects = api.object_list()
+    status = {}
+    try:
+        status = api.query_objects({
+            "webhooks": ["state", "state_message"],
+            "print_stats": ["state"],
+            "idle_timeout": ["state"],
+            "toolhead": ["homed_axes"],
+            "adxl345": ["is_active"],
+            "configfile": ["config"],
+        })
+    except ApiError as exc:
+        return status, ["Cannot query printer state: %s" % exc]
+    issues = []
+    # adxl345/resonance_tester lack get_status() and do not show up in the
+    # object list; configfile sections are the reliable check.
+    sections = core.config_sections(status)
+    if sections and not core.adxl_available(status, objects):
+        issues.append("ADXL345/resonance_tester is not configured; TEST_RESONANCES is unavailable")
+    # Klipper's command list is authoritative for the test command itself.
+    try:
+        help_map = api.get("/printer/gcode/help")
+        if isinstance(help_map, dict) and help_map:
+            needed = "SHAPER_CALIBRATE" if calibrate else "TEST_RESONANCES"
+            if needed not in help_map:
+                issues.append("%s command is not available in Klipper" % needed)
+    except ApiError:
+        pass
+    webhooks = status.get("webhooks") if isinstance(status.get("webhooks"), dict) else {}
+    state = webhooks.get("state")
+    if state != "ready":
+        issues.append("Klipper is not ready (state=%s): %s"
+                      % (state, webhooks.get("state_message") or ""))
+    pstate = (status.get("print_stats") or {}).get("state")
+    if pstate in ("printing", "paused"):
+        issues.append("Printer is %s; resonance tests only run while idle" % pstate)
+    idle_state = (status.get("idle_timeout") or {}).get("state")
+    if idle_state == "Printing":
+        issues.append("Klipper is busy (idle_timeout state=Printing)")
+    homed = str((status.get("toolhead") or {}).get("homed_axes") or "").lower()
+    missing = [axis for axis in "xyz" if axis not in homed]
+    if missing:
+        issues.append("Toolhead is not homed (missing %s); run G28 first" % ",".join(missing))
+    if calibrate and any(axis not in ("x", "y") for axis in axes):
+        issues.append("SHAPER_CALIBRATE supports only X and Y axes")
+    return status, issues
+
+
+def cmd_resonance(args, core) -> int:
+    try:
+        axes = _parse_cli_axes(args.axis)
+    except ValueError as exc:
+        sys.stderr.write("k1os-diag resonance: %s\n" % exc)
+        return EXIT_BAD_INPUT
+    if len(axes) > 4:
+        sys.stderr.write("k1os-diag resonance: too many axes (maximum 4)\n")
+        return EXIT_BAD_INPUT
+    out = sys.stderr if args.json else sys.stdout
+
+    api = Moonraker(args.api_url, args.timeout)
+    try:
+        status, issues = _resonance_preflight(api, core, axes, args.calibrate)
+    except ApiError as exc:
+        sys.stderr.write("k1os-diag resonance: %s\n" % exc)
+        return EXIT_ERROR
+    webhooks = status.get("webhooks") if isinstance(status.get("webhooks"), dict) else {}
+    print("Datel OS resonance test preview", file=out)
+    print("  Klipper state: %s; print state: %s; homed axes: %s"
+          % (webhooks.get("state") or "unknown",
+             (status.get("print_stats") or {}).get("state") or "unknown",
+             (status.get("toolhead") or {}).get("homed_axes") or "(none)"), file=out)
+    mode = "SHAPER_CALIBRATE" if args.calibrate else "TEST_RESONANCES"
+    print("  Axes: %s (mode %s, analysis band %.1f-%.1f Hz)"
+          % (", ".join(_axis_label(a) for a in axes), mode,
+             core.DEFAULT_MIN_FREQ, args.max_freq), file=out)
+    plan = []
+    for idx, axis in enumerate(axes):
+        axis_gcode = axis.upper() if axis in ("x", "y") else axis
+        plan.append("%s AXIS=%s NAME=<name>" % (mode, axis_gcode))
+    print("  Planned G-code: " + " ; ".join(plan), file=out)
+    print("  WARNING: this moves the toolhead fast across the resonance range and "
+          "temporarily disables input shaping. Clear the bed, make sure the printer "
+          "is idle and watch the first run.", file=out)
+    if args.calibrate:
+        print("  SHAPER_CALIBRATE only applies the fit in memory; review its console "
+              "output and run SAVE_CONFIG yourself if you accept it.", file=out)
+    if issues:
+        for issue in issues:
+            print("  Cannot run: " + issue, file=out)
+        return EXIT_ERROR
+    if not args.yes:
+        print("Refusing to move the printer without --yes. Re-run with --yes to start.",
+              file=out)
+        return EXIT_CONSENT
+
+    payload = {
+        "confirm": True,
+        "axes": axes,
+        "calibrate": bool(args.calibrate),
+        "max_freq": args.max_freq,
+    }
+    if args.point:
+        payload["point"] = args.point
+    if args.name:
+        payload["name"] = args.name
+    try:
+        started = api.post("/server/k1os/diagnostics/resonance", payload)
+    except ApiError as exc:
+        sys.stderr.write("k1os-diag resonance: %s\n" % exc)
+        return EXIT_ERROR
+    job = (started or {}).get("job") or {}
+    job_id = job.get("id")
+    print("Started resonance test %s" % (job_id or ""), file=out)
+
+    deadline = time.monotonic() + args.wait
+    seen = 0
+    final_job = job
+    while True:
+        try:
+            st = api.get("/server/k1os/diagnostics/resonance/status") or {}
+        except ApiError as exc:
+            sys.stderr.write("k1os-diag resonance: lost Moonraker while waiting: %s\n" % exc)
+            return EXIT_ERROR
+        cur = st.get("job") if isinstance(st, dict) else None
+        if not isinstance(cur, dict):
+            sys.stderr.write("k1os-diag resonance: job disappeared\n")
+            return EXIT_ERROR
+        if job_id and cur.get("id") and cur.get("id") != job_id:
+            sys.stderr.write("k1os-diag resonance: another job (%s) replaced this one\n"
+                             % cur.get("id"))
+            return EXIT_ERROR
+        final_job = cur
+        log = cur.get("log") or []
+        if seen < len(log):
+            for line in log[seen:]:
+                print("  " + str(line), file=sys.stderr)
+            seen = len(log)
+        state = cur.get("state")
+        if state in ("done", "error"):
+            break
+        if time.monotonic() > deadline:
+            sys.stderr.write(
+                "Timed out after %.0f s waiting for the resonance test; it may still be "
+                "running in Moonraker (check GET /server/k1os/diagnostics/resonance/status).\n"
+                % args.wait)
+            return EXIT_ERROR
+        time.sleep(max(0.2, args.poll))
+
+    if final_job.get("state") == "error":
+        sys.stderr.write("Resonance test failed: %s\n"
+                         % (final_job.get("error") or "unknown error"))
+        return EXIT_ERROR
+    if args.json:
+        print(json.dumps(final_job, indent=2, sort_keys=True))
+    else:
+        text = final_job.get("text") or ""
+        if text:
+            sys.stdout.write(text)
+        reports = final_job.get("reports") or {}
+        if reports:
+            print("Reports:")
+            print("  text: %s" % reports.get("txt_dated", ""))
+            print("  json: %s" % reports.get("json_dated", ""))
+            print("  svg:  %s" % reports.get("svg_dated", ""))
+            print("  latest text: %s" % reports.get("txt_latest", ""))
+            print("  latest svg:  %s" % reports.get("svg_latest", ""))
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------
+# argument parsing
+# ---------------------------------------------------------------------------
+
+
+def build_parser() -> argparse.ArgumentParser:
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument(
+        "--api-url", dest="api_url", default=argparse.SUPPRESS,
+        help="Moonraker URL (default %s or $K1OS_MOONRAKER_URL)" % DEFAULT_API_URL)
+    common.add_argument(
+        "--timeout", dest="timeout", type=float, default=argparse.SUPPRESS,
+        help="HTTP timeout in seconds (default 6)")
+
+    parser = argparse.ArgumentParser(
+        prog="k1os-diag",
+        description="Datel OS mechanical/vibration diagnostics (status, mesh, "
+                    "resonance analysis and TEST_RESONANCES runner).",
+        epilog="Examples:\n"
+               "  k1os-diag status --json\n"
+               "  k1os-diag mesh\n"
+               "  k1os-diag analyze /tmp/resonances_x_*.csv /tmp/resonances_y_*.csv --output /usr/data/k1os/diagnostics\n"
+               "  k1os-diag resonance --axis X --axis Y            # preview, no motion\n"
+               "  k1os-diag resonance --axis X --axis Y --yes      # run and analyse\n"
+               "  k1os-diag resonance --axis 1,1 --axis 1,-1 --yes # CoreXY diagonal belt check\n",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument(
+        "--api-url", default=DEFAULT_API_URL,
+        help="Moonraker URL (default %s or $K1OS_MOONRAKER_URL)" % DEFAULT_API_URL)
+    parser.add_argument("--timeout", type=float, default=6.0,
+                        help="HTTP timeout in seconds (default 6)")
+
+    sub = parser.add_subparsers(dest="command", metavar="<command>")
+
+    p_status = sub.add_parser(
+        "status", parents=[common],
+        help="printer status summary via Moonraker",
+        description="Print firmware/kernel, MCUs, temperatures, TMC flags, input "
+                    "shaper, bed mesh, ADXL and last resonance report.")
+    p_status.add_argument("--json", action="store_true", help="machine-readable JSON output")
+    p_status.add_argument("--output-dir", default=DEFAULT_OUTPUT_DIR,
+                          help="where resonance reports are read from (default %s)" % DEFAULT_OUTPUT_DIR)
+    p_status.set_defaults(func=cmd_status)
+
+    p_mesh = sub.add_parser(
+        "mesh", parents=[common],
+        help="bed mesh statistics and advice",
+        description="Analyse Moonraker's bed_mesh object: range, mean, variance, "
+                    "high/low spots, profile match and advice (replaces BED_MESH_CHECK).")
+    p_mesh.add_argument("--json", action="store_true", help="machine-readable JSON output")
+    p_mesh.add_argument("--warn-range", type=float, default=None,
+                        help="warn when max-min >= this many mm (default 0.35)")
+    p_mesh.add_argument("--warn-deviation", type=float, default=None,
+                        help="warn when a point deviates from the mean by this many mm (default 0.20)")
+    p_mesh.add_argument("--spot-threshold", type=float, default=None,
+                        help="report high/low spots beyond this many mm from the mean (default 0.10)")
+    p_mesh.add_argument("--adjacent-threshold", type=float, default=None,
+                        help="warn when neighbouring points differ by this many mm (default 0.15)")
+    p_mesh.set_defaults(func=cmd_mesh)
+
+    p_an = sub.add_parser(
+        "analyze", parents=[common],
+        help="analyse Klipper resonance CSV files offline",
+        description="Analyse calibration_data/resonances CSV files (freq,psd_*) "
+                    "and/or raw accelerometer CSV files (time,accel_*). Writes "
+                    "text, JSON and SVG when --output is given.")
+    p_an.add_argument("files", nargs="+", help="resonance CSV file(s)")
+    p_an.add_argument("--output", default=None, metavar="DIR",
+                      help="write report text, JSON and SVG graph into DIR")
+    p_an.add_argument("--label", default="resonance",
+                      help="report file prefix in --output (default resonance)")
+    p_an.add_argument("--json", action="store_true", help="print the result as JSON")
+    p_an.add_argument("--min-freq", type=float, default=DEFAULT_MIN_FREQ,
+                      help="lower analysis band in Hz (default 5)")
+    p_an.add_argument("--max-freq", type=float, default=DEFAULT_MAX_FREQ,
+                      help="upper analysis band in Hz (default 150)")
+    p_an.add_argument("--axis", default=None,
+                      help="override axis label for all files (X, Y or a name)")
+    p_an.set_defaults(func=cmd_analyze)
+
+    p_res = sub.add_parser(
+        "resonance", parents=[common],
+        help="run TEST_RESONANCES and analyse the results (moves the toolhead!)",
+        description="Checks that the printer is idle and homed, then asks "
+                    "Moonraker's k1os_diagnostics component to run TEST_RESONANCES "
+                    "AXIS=X / AXIS=Y, finds the CSV files in /tmp and writes the "
+                    "analysis to /usr/data/k1os/diagnostics. Without --yes it only "
+                    "prints the plan and refuses to move.")
+    p_res.add_argument("--axis", action="append", default=None, metavar="AXIS",
+                       help="X, Y or a direction like 1,1 (repeatable; default X and Y)")
+    p_res.add_argument("--yes", action="store_true",
+                       help="confirm and start the motion test (required)")
+    p_res.add_argument("--calibrate", action="store_true",
+                       help="run SHAPER_CALIBRATE instead of TEST_RESONANCES (applies "
+                            "the fit in memory; SAVE_CONFIG is left to you)")
+    p_res.add_argument("--point", default=None, metavar="X,Y,Z",
+                       help="probe/test point override (TEST_RESONANCES POINT=)")
+    p_res.add_argument("--name", default=None,
+                       help="NAME suffix for the CSV files (default k1os_<UTC timestamp>)")
+    p_res.add_argument("--max-freq", type=float, default=DEFAULT_MAX_FREQ,
+                       help="upper analysis band in Hz (default 150)")
+    p_res.add_argument("--wait", type=float, default=660.0,
+                       help="seconds to wait for the test to finish (default 660)")
+    p_res.add_argument("--poll", type=float, default=1.0,
+                       help="seconds between status polls (default 1)")
+    p_res.add_argument("--json", action="store_true",
+                       help="print the final job/result as JSON on stdout")
+    p_res.set_defaults(func=cmd_resonance)
+
+    return parser
+
+
+def main(argv=None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not getattr(args, "command", None):
+        parser.print_help()
+        return EXIT_BAD_INPUT
+    core = _load_core()
+    try:
+        return int(args.func(args, core))
+    except ApiError as exc:
+        sys.stderr.write("k1os-diag: %s\n" % exc)
+        return EXIT_ERROR
+    except KeyboardInterrupt:
+        sys.stderr.write("\nk1os-diag: interrupted\n")
+        return 130
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
