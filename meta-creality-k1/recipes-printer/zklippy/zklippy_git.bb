@@ -13,8 +13,9 @@ LIC_FILES_CHKSUM = "file://COPYING;md5=1ebbd3e34237af26da5dc08a4e440464"
 # GitHub's host keys pinned in files/github_known_hosts.
 SRC_URI = "git://git@github.com/datel-os/k1-zklippy.git;protocol=ssh;branch=main \
            file://klipper.service \
-           file://phase_correction.cfg"
-SRCREV = "33287d8683a23287e06d6752fe26b9773af6b44d"
+           file://phase_correction.cfg \
+           file://fan_tachometer.cfg"
+SRCREV = "7dec459dedfc7daa54e01c027ede766dd4a0f16f"
 PV = "0.1+git${SRCPV}"
 S = "${WORKDIR}/git"
 
@@ -55,9 +56,11 @@ do_install() {
     # does not see it
     install -d ${D}${datadir}/k1os
     install -m 0644 ${WORKDIR}/phase_correction.cfg ${D}${datadir}/k1os/phase_correction.cfg
+    # the fans' tachometers, included by printer.cfg in the same way
+    install -m 0644 ${WORKDIR}/fan_tachometer.cfg ${D}${datadir}/k1os/fan_tachometer.cfg
 }
 
-FILES:${PN} += "${datadir}/klipper/zklippy ${systemd_system_unitdir} ${datadir}/k1os/phase_correction.cfg"
+FILES:${PN} += "${datadir}/klipper/zklippy ${systemd_system_unitdir} ${datadir}/k1os/phase_correction.cfg ${datadir}/k1os/fan_tachometer.cfg"
 # Zig links by itself and takes no LDFLAGS: the binary has the classic symbol
 # hash table, not GNU_HASH, which glibc reads as well. Zig has no prefix map
 # for its debug information, so zklippy-dbg (not in the image) names the build
