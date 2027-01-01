@@ -14,14 +14,18 @@ from typing import Any, Callable, Dict, Optional
 
 DEFAULT_URL = "http://127.0.0.1:7125"
 MCU_BOOT_SHUTDOWN_RE = re.compile(
-    r"can not update mcu\b.*\bconfig\b.*\bshutdown\b"
-    r"|\bmcu\b.*\bis in a shutdown state\b", re.IGNORECASE)
+    r"can not update mcu '([^']+)' config as it is shutdown", re.IGNORECASE)
+# How long the error from before a FIRMWARE_RESTART may still be reported
+# before it counts as a new one.
+SETTLE = 15.0
 
 def log(message: str) -> None:
     print(f"k1os-mcu-recovery: {message}", flush=True)
 
-def is_mcu_shutdown_boot_error(message: Any) -> bool:
-    return bool(MCU_BOOT_SHUTDOWN_RE.search(str(message or "")))
+def shutdown_mcu(message: Any) -> Optional[str]:
+    """Name of the MCU that stayed in shutdown, None for any other message."""
+    m = MCU_BOOT_SHUTDOWN_RE.search(str(message or ""))
+    return m.group(1) if m else None
 
 def _request_json(url: str, data: Optional[bytes] = None, timeout: float = 10.0) -> Any:
     req = urllib.request.Request(url, data=data, method="POST" if data is not None else "GET")
@@ -56,6 +60,10 @@ def recover_mcu(base_url: str, timeout: float, poll: float, delay: float, attemp
         info_fn = printer_info
     deadline = clock() + timeout
     restarts = 0
+    name = ""
+    # After a restart: until when the old error is ignored. Cleared as soon as
+    # Klipper is seen in any other state.
+    stale_until: Optional[float] = None
     last_state = "unknown"
     while clock() < deadline:
         try:
@@ -65,22 +73,30 @@ def recover_mcu(base_url: str, timeout: float, poll: float, delay: float, attemp
         state = str(info.get("state") or "unknown")
         message = str(info.get("state_message") or "")
         last_state = state
+        if state not in ("error", "shutdown"):
+            stale_until = None
         if state == "ready":
             if restarts:
-                log(f"Klipper is ready after FIRMWARE_RESTART ({restarts} attempt(s))")
+                log(f"Klipper is ready, MCU '{name}' recovered by FIRMWARE_RESTART ({restarts} attempt(s))")
                 try:
-                    post_script(base_url, 'RESPOND TYPE=echo MSG="Datel OS: recovered main MCU after warm reboot"', timeout=5.0)
+                    post_script(base_url, f'RESPOND TYPE=echo MSG="Datel OS: MCU {name} recovered after a warm restart"', timeout=5.0)
                 except Exception:
                     pass
             return info
         if state in ("error", "shutdown") and info:
-            if is_mcu_shutdown_boot_error(message) and restarts < attempts:
+            found = shutdown_mcu(message)
+            if found and stale_until is not None and clock() < stale_until:
+                sleep(poll)
+                continue
+            if found and restarts < attempts:
+                name = found
                 restarts += 1
-                log(f"main MCU stayed in shutdown after warm reboot; FIRMWARE_RESTART ({restarts}/{attempts})")
+                log(f"MCU '{name}' stayed in shutdown after a warm restart; FIRMWARE_RESTART ({restarts}/{attempts})")
                 try:
                     post_restart(base_url)
                 except Exception as exc:
                     log(f"FIRMWARE_RESTART request ended: {exc}")
+                stale_until = clock() + SETTLE
                 sleep(delay)
                 continue
             log(f"Klipper is {state}: {message[:200]}")

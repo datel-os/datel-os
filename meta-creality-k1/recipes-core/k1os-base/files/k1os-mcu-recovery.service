@@ -5,10 +5,9 @@ After=k1os-datadir.service klipper.service moonraker.service
 ConditionPathExists=/usr/data/k1os/printer_data/config
 
 [Service]
-Type=oneshot
+# Not oneshot: it waits for Klipper, and the boot must not wait for it.
+Type=simple
 ExecStart=/usr/libexec/k1os/mcu-recovery
-TimeoutStartSec=180
-RemainAfterExit=yes
 StandardOutput=journal
 StandardError=journal
 
