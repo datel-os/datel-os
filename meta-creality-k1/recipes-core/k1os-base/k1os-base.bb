@@ -5,7 +5,7 @@ LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
 
 SRC_URI = "file://after-volatile-lib.conf file://usr-data.mount file://k1os-datadir.service file://k1os-datadir-setup \
-           file://k1os-wifi.service file://80-wlan.network \
+           file://k1os-wifi.service file://80-wlan.network file://80-wired.network.d/10-k1os.conf \
            file://k1os-wpa_supplicant.conf file://k1os-wifi-modprobe.conf \
            file://serial-autologin.conf file://k1os-wifi-mac \
            file://k1os-slot file://k1os-slot-test.sh file://k1os-trial-boot.service file://k1os-slot-confirm.service \
@@ -74,8 +74,9 @@ do_install() {
     install -d ${D}${sysconfdir}/systemd/journald.conf.d
     install -m 0644 ${WORKDIR}/10-k1os-journald.conf ${D}${sysconfdir}/systemd/journald.conf.d/
     install -m 0644 ${WORKDIR}/fw_env.config ${D}${sysconfdir}/fw_env.config
-    install -d ${D}${sysconfdir}/systemd/network
+    install -d ${D}${sysconfdir}/systemd/network/80-wired.network.d
     install -m 0644 ${WORKDIR}/80-wlan.network ${D}${sysconfdir}/systemd/network/
+    install -m 0644 ${WORKDIR}/80-wired.network.d/10-k1os.conf ${D}${sysconfdir}/systemd/network/80-wired.network.d/
     install -d ${D}${sysconfdir}/systemd/system/serial-getty@ttyS2.service.d
     install -m 0644 ${WORKDIR}/serial-autologin.conf ${D}${sysconfdir}/systemd/system/serial-getty@ttyS2.service.d/autologin.conf
     for u in systemd-backlight@.service systemd-rfkill.service; do
