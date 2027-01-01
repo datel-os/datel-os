@@ -1,0 +1,31 @@
+--- a/tornado/tcpclient.py
++++ b/tornado/tcpclient.py
+@@ -267,6 +267,28 @@
+             )
+         else:
+             addrinfo = await self.resolver.resolve(host, port, af)
++        # Datel OS: the kernel may be built without IPv6 (CONFIG_IPV6 is not
++        # set).  Drop address families this host cannot create sockets for
++        # before Happy Eyeballs tries a secondary IPv6 address and raises
++        # EAFNOSUPPORT out of the IOLoop callback.
++        usable = []
++        family_errors: Dict[socket.AddressFamily, OSError] = {}
++        for info in addrinfo:
++            family = info[0]
++            if family not in family_errors and not any(
++                    item[0] == family for item in usable):
++                try:
++                    probe = socket.socket(family, socket.SOCK_STREAM)
++                except OSError as exc:
++                    family_errors[family] = exc
++                else:
++                    probe.close()
++            if family not in family_errors:
++                usable.append(info)
++        if usable:
++            addrinfo = usable
++        elif family_errors:
++            raise next(iter(family_errors.values()))
+         connector = _Connector(
+             addrinfo,
+             functools.partial(
