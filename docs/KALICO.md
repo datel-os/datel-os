@@ -78,7 +78,9 @@ The hotend fan and the mainboard fan have a tachometer, and `rpm` in the status 
 
 The pins are the same in the stock configurations of the K1, K1C, K1 SE and K1 Max. `/usr/share/k1os/fan_tachometer.cfg` gives each fan a section of its own, where stock switches both as one pin; they still run together, above 40 °C at the nozzle. `k1os-kalico-config` includes the file from `printer.cfg`, but only when the fans there are as in the stock file.
 
-- **Nothing acts on the speed yet**: a fan that stops shows 0 rpm and the print goes on.
+- **A print pauses when one of the two stands still** (`_FAN_WATCH` in the same file): three readings in a row below 1,000 rpm, about 7 s. The nozzle is switched off, a dialog names the fan and the buzzer sounds. `RESUME` heats again and goes on; if the fan still stands, the print pauses again.
+- *Resume without* in the dialog goes on without watching until Klipper restarts. To leave the watching off for good, put a `#` before the include of `fan_tachometer*.cfg` in `printer.cfg`; the fans then run as in the stock file and report no speed.
+- A fan is not watched without a running print, nor while a macro or a heating (`M109`) runs: G-code waits for those.
 - Do not write `tachometer_pin` into `printer.cfg` itself. Both slots share that file, and Datel OS up to 1.9.0 does not start Klipper with it.
 - `[fan_feedback]` from stock stays removed: zklippy has no such module.
 
