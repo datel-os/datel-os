@@ -18,6 +18,7 @@
 | [LIMITATIONS.md](LIMITATIONS.md) | What to know before installing |
 | [HISTORY.md](HISTORY.md) | What each version brought, and what ran before each release |
 | [LICENSES.md](LICENSES.md) | Licences of the components in the image |
+| [CFS-SUPPORT.md](CFS-SUPPORT.md) | CFS (Creality Filament System) on the K1: known hardware and RS485 protocol, references, missing pieces in Datel OS |
 
 ## Repository layout
 
