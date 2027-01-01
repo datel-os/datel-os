@@ -259,7 +259,7 @@ REQUIRED_MACROS = [
 SYNCED_VARS = [
     "enabled", "available", "fan_ok", "profile", "sensor_name", "fan_name",
     "chamber_target_c", "chamber_max_c", "fan_policy", "fan_target_c",
-    "soak_target_c", "soak_max_c", "soak_timeout_s",
+    "soak_target_c", "soak_max_c", "soak_timeout_s", "profiles", "aliases",
 ]
 REQUIRED_PROFILES = ["PLA", "PETG", "TPU", "ABS", "ASA", "PA", "PC"]
 
@@ -299,7 +299,25 @@ def gcode_body(section_lines):
     return "\n".join(body)
 
 
-def optional_jinja_checks(cfg_sections):
+def apply_gcode_vars(text, macro):
+    """Apply SET_GCODE_VARIABLE lines the way Klipper does synchronously."""
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("SET_GCODE_VARIABLE"):
+            continue
+        lex = shlex.shlex(stripped, posix=True)
+        lex.whitespace_split = True
+        lex.commenters = "#;"
+        params = {}
+        for tok in lex:
+            if "=" in tok:
+                key, value = tok.split("=", 1)
+                params[key.upper()] = value
+        if params.get("MACRO") == "_KCHAMBER":
+            macro[params["VARIABLE"]] = ast.literal_eval(params["VALUE"])
+
+
+def optional_jinja_checks(cfg_sections, mod):
     try:
         import jinja2
     except ImportError:
@@ -315,12 +333,24 @@ def optional_jinja_checks(cfg_sections):
         def __getattr__(self, key):
             return self[key]
 
+    _default, aliases, profiles = mod.load_profiles_file(PROFILES)
+    profile_table = {}
+    for name, prof in profiles.items():
+        profile_table[name] = {
+            "chamber_target_c": float(prof["chamber_target_c"]),
+            "chamber_max_c": float(prof["chamber_max_c"]),
+            "fan_policy": str(prof["fan_policy"]),
+            "fan_target_c": float(prof["fan_target_c"]),
+            "soak_target_c": float(prof["soak_target_c"]),
+            "soak_timeout_min": float(prof["soak_timeout_min"]),
+        }
     base = {
         "enabled": False, "available": False, "fan_ok": False, "profile": "PLA",
         "sensor_name": "temperature_sensor chamber_temp", "fan_name": "chamber_fan",
         "chamber_target_c": 30.0, "chamber_max_c": 40.0,
         "fan_policy": "exhaust", "fan_target_c": 30.0,
         "soak_target_c": 0.0, "soak_max_c": 40.0, "soak_timeout_s": 0.0,
+        "profiles": profile_table, "aliases": aliases,
     }
     abs_vars = dict(base, enabled=True, available=True, fan_ok=True, profile="ABS",
                     chamber_target_c=45.0, chamber_max_c=55.0, fan_policy="hold",
@@ -354,11 +384,39 @@ def optional_jinja_checks(cfg_sections):
     text, calls, _ = render("_KCHAMBER_START", abs_vars)
     check_true("jinja: start hook sets fan policy when enabled",
                "SET_TEMPERATURE_FAN_TARGET TEMPERATURE_FAN=chamber_fan TARGET=48.0" in text)
-    text, calls, _ = render("_KCHAMBER_START", abs_vars, {"MATERIAL": "abs"})
-    check("jinja: start hook with MATERIAL asks Moonraker for the profile",
-          calls, [("k1os_chamber_print_start", {"material": "ABS"})])
-    check_true("jinja: MATERIAL path does not apply the old fan target directly",
-               "SET_TEMPERATURE_FAN_TARGET" not in text)
+    # The print-start order: _KCHAMBER_START selects the material profile in
+    # Klipper's macro variables (SET_GCODE_VARIABLE executes synchronously),
+    # then _KCHAMBER_BEFORE_PRINT in the same START_PRINT sees the new soak.
+    pla_on = dict(base, enabled=True, available=True, fan_ok=True, profile="PLA")
+    text, calls, responds = render("_KCHAMBER_START", pla_on, {"MATERIAL": "abs"})
+    check("jinja: start hook with MATERIAL applies fan locally and records via Moonraker",
+          calls, [("k1os_chamber_print_start", {"material": "ABS", "applied": 1})])
+    check_true("jinja: MATERIAL path selects ABS profile and fan target synchronously",
+               "SET_GCODE_VARIABLE MACRO=_KCHAMBER VARIABLE=profile VALUE=\"'ABS'\"" in text and
+               "SET_GCODE_VARIABLE MACRO=_KCHAMBER VARIABLE=soak_target_c VALUE=40.0" in text and
+               "SET_GCODE_VARIABLE MACRO=_KCHAMBER VARIABLE=soak_timeout_s VALUE=600.0" in text and
+               "SET_TEMPERATURE_FAN_TARGET TEMPERATURE_FAN=chamber_fan TARGET=48.0" in text)
+    selected = dict(pla_on)
+    apply_gcode_vars(text, selected)
+    check("jinja: after start hook macro vars are ABS", (selected["profile"],
+          selected["soak_target_c"], selected["soak_timeout_s"], selected["fan_target_c"]),
+          ("ABS", 40.0, 600.0, 48.0))
+    before_text, before_calls, _ = render("_KCHAMBER_BEFORE_PRINT", selected)
+    check("jinja: same START_PRINT before-print hook sees ABS soak",
+          before_text.strip(), "CHAMBER_HEAT_SOAK")
+    soak_text, _calls, _ = render("CHAMBER_HEAT_SOAK", selected)
+    check_true("jinja: ABS soak after MATERIAL uses 40 C / 600 s in the same start",
+               "_KCHAMBER_SOAK_BEGIN TARGET=40.0 TIMEOUT=600.0" in soak_text and
+               'MINIMUM=40.0' in soak_text)
+    text, calls, _ = render("_KCHAMBER_START", pla_on, {"MATERIAL": "nylon"})
+    alias_sel = dict(pla_on)
+    apply_gcode_vars(text, alias_sel)
+    check("jinja: MATERIAL alias selects PA locally", (alias_sel["profile"],
+          alias_sel["fan_target_c"], alias_sel["soak_timeout_s"]), ("PA", 50.0, 720.0))
+    text, calls, _ = render("_KCHAMBER_START", pla_on, {"MATERIAL": "bogus"})
+    check("jinja: unknown MATERIAL leaves local profile and warns via Moonraker",
+          (calls, "SET_GCODE_VARIABLE" in text),
+          ([("k1os_chamber_print_start", {"material": "BOGUS"})], False))
     text, calls, _ = render("_KCHAMBER_START", base, {"MATERIAL": "ABS"})
     check("jinja: MATERIAL is ignored while chamber feature is off", calls, [])
     text, calls, _ = render("_KCHAMBER_BEFORE_PRINT", base)
@@ -531,12 +589,17 @@ def static_checks(mod):
         check_true(f"{name}: no Python template lines",
                    not any(l.lstrip().startswith("!") for l in body.splitlines()))
     start_body = "\n".join(sections["gcode_macro _KCHAMBER_START"])
-    check_true("start hook gates material selection on enabled",
-               "{% if material and c.enabled %}" in start_body and
-               'action_call_remote_method("k1os_chamber_print_start", material=material)' in start_body)
+    check_true("start hook selects the material profile locally in Klipper",
+               "{% if c.enabled %}" in start_body and
+               "SET_GCODE_VARIABLE MACRO=_KCHAMBER VARIABLE=profile" in start_body and
+               "SET_GCODE_VARIABLE MACRO=_KCHAMBER VARIABLE=soak_target_c" in start_body and
+               "c.profiles[ns.name]" in start_body)
+    check_true("start hook applies the selected fan target locally and records it",
+               "SET_TEMPERATURE_FAN_TARGET TEMPERATURE_FAN={c.fan_name} TARGET={ns.p.fan_target_c|float}" in start_body and
+               'action_call_remote_method("k1os_chamber_print_start", material=ns.name, applied=1)' in start_body)
     check_true("start hook keeps fallback fan policy gated by enabled/available/fan_ok",
-               "{% elif c.enabled and c.available and c.fan_ok %}" in start_body and
-               start_body.count("SET_TEMPERATURE_FAN_TARGET") == 1)
+               "{% elif c.available and c.fan_ok %}" in start_body and
+               start_body.count("SET_TEMPERATURE_FAN_TARGET") == 2)
     timer_body = "\n".join(sections["delayed_gcode _KCHAMBER_SOAK_TIMER"])
     check_true("soak timer is a Klipper-side HEATER_INTERRUPT",
                "HEATER_INTERRUPT" in timer_body)
@@ -546,7 +609,7 @@ def static_checks(mod):
     check_true("macro commands all use action_call_remote_method",
                "action_call_remote_method" in cfg_text and
                len(re.findall(r"action_call_remote_method\(\"k1os_chamber_", cfg_text)) >= 8)
-    optional_jinja_checks(sections)
+    optional_jinja_checks(sections, mod)
 
     conf = open(CONF, encoding="utf-8").read()
     check_true("moonraker fragment has [k1os_chamber] and enabled: false",
@@ -640,6 +703,10 @@ async def component_tests(mod):
                "chamber_fan", "exhaust", 30.0, 0.0))
         check_true("enable: string macro variable survives Klipper shlex parsing",
                    "VARIABLE=profile VALUE=\"'PLA'\"" in "\n".join(k.gcode))
+        check("enable: profile table synced to Klipper",
+              (sorted(mv.get("profiles", {})), mv.get("profiles", {}).get("ABS", {}).get("soak_target_c"),
+               mv.get("aliases")),
+              (sorted(REQUIRED_PROFILES), 40.0, {"NYLON": "PA", "PLA+": "PLA", "PC-BLEND": "PC"}))
 
         st = await call(srv, "/server/k1os/chamber/profile", {"name": "ABS"})
         check("profile ABS: selected", st["profile"], "ABS")
@@ -684,6 +751,17 @@ async def component_tests(mod):
                    "not recognised" in (comp.last_error or ""))
         check("print start material: profile persisted",
               read_env_simple(env_file).get("profile"), "PETG")
+        # The macro selected ABS locally and applied 48 C; Moonraker only
+        # records it and must not queue commands behind START_PRINT.
+        await call(srv, "/server/k1os/chamber/profile", {"name": "PETG"})
+        k.fan_target = 48.0
+        gcode_before = len(k.gcode)
+        await srv.methods["k1os_chamber_print_start"](material="ABS", applied=1)
+        check("print start applied: profile and applied recorded without G-code",
+              (comp.profile, comp._applied, k.fan_target, len(k.gcode)),
+              ("ABS", 48.0, 48.0, gcode_before))
+        check("print start applied: profile persisted",
+              read_env_simple(env_file).get("profile"), "ABS")
         st = await call(srv, "/server/k1os/chamber/profile", {"name": "ABS"})
         check("profile back to ABS after material test", (st["profile"], k.fan_target), ("ABS", 48.0))
 

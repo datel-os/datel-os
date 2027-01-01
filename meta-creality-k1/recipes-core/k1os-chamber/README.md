@@ -129,9 +129,9 @@ used on the fan. `output_pin fan1` / `SET_PIN` is never written, because
 both would fight. `TARGET=0` is accepted by Klipper and means the fan target is
 off (the temperature fan forces speed 0).
 
-The profile's fan target is also applied directly inside `_KCHAMBER_START`
-using the synced macro variable, so it takes effect during the start macro
-without a Moonraker round trip (Moonraker's `gcode/script` waits for Klipper's
+The profile's fan target is applied directly inside `_KCHAMBER_START`
+using the synced macro variables and the Klipper-side profile table, so it
+takes effect during the start macro without a Moonraker round trip (Moonraker's `gcode/script` waits for Klipper's
 G-code mutex). The component captures the target before the first change
 (querying `temperature_fan chamber_fan`), saves it to `chamber.env`, and on
 disable restores it if it still differs. Across a reboot, a Moonraker restart,
@@ -206,9 +206,9 @@ material's bed temperature first, confirm `CHAMBER_STATUS`, then run
 | `CHAMBER_PREPARE` | Re-apply the current profile's fan target now (only when enabled and available). |
 | `CHAMBER_VENT [TARGET=<C>]` | Run the chamber/exhaust fan toward TARGET (default 30 C); only when enabled; recorded as the applied target so disable still restores the baseline. |
 | `CHAMBER_HEAT_SOAK [TARGET=<C>] [TIMEOUT=<min>]` | Bounded, interruptible chamber soak wait as described above; only when enabled. |
-| `_KCHAMBER` | Variable holder (`enabled`, `available`, `fan_ok`, `profile`, `sensor_name` = full config name `temperature_sensor chamber_temp`, `fan_name`, `chamber_target_c`, `chamber_max_c`, `fan_policy`, `fan_target_c`, `soak_target_c`, `soak_max_c`, `soak_timeout_s`), kept in sync by the component with `SET_GCODE_VARIABLE`. Default `enabled: False`, `available: False`, `fan_ok: False`. |
+| `_KCHAMBER` | Variable holder (`enabled`, `available`, `fan_ok`, `profile`, `sensor_name` = full config name `temperature_sensor chamber_temp`, `fan_name`, `chamber_target_c`, `chamber_max_c`, `fan_policy`, `fan_target_c`, `soak_target_c`, `soak_max_c`, `soak_timeout_s`, plus the `profiles` table and `aliases`), kept in sync by the component with `SET_GCODE_VARIABLE`. Default `enabled: False`, `available: False`, `fan_ok: False`; the table is filled when enabled/started. |
 | `_KCHAMBER_SOAK_BEGIN`, `_KCHAMBER_SOAK_END` | Internal remote-call wrappers around the wait. |
-| `_KCHAMBER_START` | Internal print-start hook: if enabled and available, sets `SET_TEMPERATURE_FAN_TARGET` to the profile target and logs one line. Empty when disabled. |
+| `_KCHAMBER_START` | Internal print-start hook: if enabled, selects `MATERIAL=` from the `profiles` table in Klipper, updates `_KCHAMBER` with `SET_GCODE_VARIABLE` synchronously, applies the selected `SET_TEMPERATURE_FAN_TARGET` before homing and tells Moonraker to record/persist the choice. Without `MATERIAL` it applies the current profile's fan policy. Empty when disabled. |
 | `_KCHAMBER_BEFORE_PRINT` | Internal pre-print hook: if enabled, available and the profile has a soak target, runs `CHAMBER_HEAT_SOAK`; otherwise empty. |
 
 No macro uses `gcode_shell_command`, `save_variables`, Python template `!`
@@ -238,13 +238,18 @@ macros the user has edited alone):
   Without `MATERIAL` this applies the current profile's fan policy as soon as
   the bed/nozzle targets are set, before homing. If the slicer's start G-code
   passes `MATERIAL=<filament>` in `START_PRINT` (for example
-  `START_PRINT EXTRUDER_TEMP=250 BED_TEMP=100 MATERIAL=ABS`), the component
-  selects the matching profile for this print, persists it and applies its fan
-  policy before homing. An unknown material logs a warning and keeps the
-  current profile. `k1os-kalico-config` also adds the `MATERIAL=` pass-through
-  to an unmodified stock `START_PRINT` macro (a custom `START_PRINT` is left
-  alone; add `MATERIAL={params.MATERIAL|default('')}` to its `CX_ROUGH_G28`
-  call by hand).
+  `START_PRINT EXTRUDER_TEMP=250 BED_TEMP=100 MATERIAL=ABS`), `_KCHAMBER_START`
+  chooses the matching profile from the Klipper-side `profiles` table,
+  updates `_KCHAMBER`'s profile/soak/fan variables synchronously and applies
+  its fan target before homing; Moonraker is then only notified to record and
+  persist the choice (no G-code waits behind `START_PRINT`). Because the
+  variables are updated inside the same start macro, `_KCHAMBER_BEFORE_PRINT`
+  sees the selected material's soak target and timeout. An unknown material
+  logs a warning through Moonraker and keeps the current profile.
+  `k1os-kalico-config` also adds the `MATERIAL=` pass-through to an unmodified
+  stock `START_PRINT` macro (a custom `START_PRINT` is left alone; add
+  `MATERIAL={params.MATERIAL|default('')}` to its `CX_ROUGH_G28` call by
+  hand).
 
 - In **`CX_PRINT_DRAW_ONE_LINE`**, after the `M190`/`M109` block and before
   `SAVE_GCODE_STATE NAME=_k1os_purge`:

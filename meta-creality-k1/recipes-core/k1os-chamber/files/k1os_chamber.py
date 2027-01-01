@@ -93,6 +93,36 @@ def _lit_num(value: Any) -> str:
     return repr(float(num))
 
 
+def _lit_value(value: Any) -> str:
+    """Compact Python literal for SET_GCODE_VARIABLE (no spaces: shlex-safe)."""
+    if isinstance(value, bool):
+        return "True" if value else "False"
+    if isinstance(value, (int, float)):
+        return repr(value)
+    if isinstance(value, str):
+        if any(ch in value for ch in ("\n", "\r")):
+            raise ValueError("unsupported character in macro variable string")
+        return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+    if isinstance(value, dict):
+        return "{" + ",".join(
+            f"{_lit_value(str(k))}:{_lit_value(v)}" for k, v in value.items()) + "}"
+    if isinstance(value, (list, tuple)):
+        return "[" + ",".join(_lit_value(v) for v in value) + "]"
+    raise ValueError(f"unsupported macro variable type: {type(value).__name__}")
+
+
+def _gv_literal(value: Any) -> str:
+    """A dict/list literal for SET_GCODE_VARIABLE that survives shlex.
+
+    The literal must not contain whitespace or double quotes; wrapping it in
+    double quotes leaves the single-quoted Python strings intact after shlex.
+    """
+    literal = _lit_value(value)
+    if any(ch in literal for ch in (" ", '"', "\n", "\r")):
+        raise ValueError("unsupported character in macro variable literal")
+    return '"' + literal + '"'
+
+
 def _gv_string(value: str) -> str:
     """A string literal for SET_GCODE_VARIABLE that survives Klipper parsing.
 
@@ -624,6 +654,35 @@ class K1osChamber:
         except Exception as exc:
             logging.warning(f"k1os_chamber: HEATER_INTERRUPT failed: {exc}")
 
+    def _macro_profile_table(self) -> Dict[str, Dict[str, Any]]:
+        table: Dict[str, Dict[str, Any]] = {}
+        for name, prof in sorted(self.profiles.items()):
+            soak_max = _safe_float(prof.get("chamber_max_c"))
+            if soak_max is None:
+                soak_max = 40.0
+            soak_timeout = _safe_float(prof.get("soak_timeout_min"))
+            if soak_timeout is None:
+                soak_timeout = 0.0
+            fan_target = _safe_float(prof.get("fan_target_c"))
+            if fan_target is None:
+                fan_target = self.vent_target_default
+            fan_target = min(max(fan_target, 0.0), self.fan_target_max)
+            chamber_target = _safe_float(prof.get("chamber_target_c"))
+            if chamber_target is None:
+                chamber_target = 30.0
+            soak_target = _safe_float(prof.get("soak_target_c"))
+            if soak_target is None:
+                soak_target = 0.0
+            table[name] = {
+                "chamber_target_c": float(chamber_target),
+                "chamber_max_c": float(soak_max),
+                "fan_policy": str(prof.get("fan_policy", "exhaust")),
+                "fan_target_c": float(fan_target),
+                "soak_target_c": float(soak_target),
+                "soak_timeout_min": float(soak_timeout),
+            }
+        return table
+
     async def _sync_macro_vars_locked(self) -> bool:
         if not self.klippy_ready:
             return False
@@ -656,6 +715,8 @@ class K1osChamber:
                 ("soak_target_c", _lit_num(profile.get("soak_target_c", 0.0))),
                 ("soak_max_c", _lit_num(soak_max)),
                 ("soak_timeout_s", _lit_num(soak_timeout * 60.0)),
+                ("profiles", _gv_literal(self._macro_profile_table())),
+                ("aliases", _gv_literal(self.aliases)),
             ]
         except ValueError as exc:
             if not self._vars_warned:
@@ -814,8 +875,16 @@ class K1osChamber:
                 await self._sync_macro_vars_locked()
             return self.status()
 
-    async def print_start(self, material: Optional[Any] = None) -> Dict[str, Any]:
-        """Select the profile for a print start MATERIAL= and apply its policy."""
+    async def print_start(self, material: Optional[Any] = None,
+                          applied: Any = False) -> Dict[str, Any]:
+        """Record the profile chosen by _KCHAMBER_START for a print start.
+
+        With applied=True the Klipper macro already selected the profile in
+        its own variables and applied the fan target before homing, so the
+        component only updates/persists its choice and applied target; it must
+        not queue SET_GCODE_VARIABLE or fan commands behind START_PRINT.
+        """
+        local_applied = _truthy(applied)
         async with self._lock:
             if not self.enabled:
                 return self.status()
@@ -834,8 +903,16 @@ class K1osChamber:
                         f"k1os_chamber: print start material {requested!r} selected "
                         f"profile {new_profile}")
             if not self.available:
-                if self.klippy_ready:
+                if self.klippy_ready and not local_applied:
                     await self._sync_macro_vars_locked()
+                return self.status()
+            if local_applied:
+                target = self._policy_fan_target(self._require_profile())
+                self._applied = target
+                self.live["fan_target"] = target
+                self.fan_ok = True
+                self.last_error = None
+                self._persist()
                 return self.status()
             try:
                 await self._apply_policy_locked()
@@ -1220,7 +1297,7 @@ class K1osChamber:
     async def remote_print_start(self, material: Optional[Any] = None,
                                  **kwargs: Any) -> None:
         try:
-            status = await self.print_start(material)
+            status = await self.print_start(material, applied=kwargs.get("applied"))
             if self.last_error:
                 logging.warning(f"k1os_chamber: {self.last_error}")
         except Exception as exc:
