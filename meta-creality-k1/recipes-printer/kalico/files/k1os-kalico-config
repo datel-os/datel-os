@@ -229,6 +229,9 @@ LATER_INCLUDES = (
     ("/usr/share/k1os/diagnostics*.cfg",
      "# Diagnostics macros: DIAG_STATUS and DIAG_MESH, handled by Moonraker's\n"
      "# k1os_diagnostics component; resonance graphs come from `k1os-diag`.\n"),
+    ("/usr/share/k1os/chamber*.cfg",
+     "# Opt-in chamber profiles: CHAMBER_* macros, disabled by default and a\n"
+     "# no-op on open printers; handled by Moonraker's k1os_chamber.\n"),
 )
 
 
@@ -392,10 +395,71 @@ def add_sensor_debounce(path):
     print("k1os-kalico-config: debounce_delay set for %s" % ", ".join(done))
 
 
+# Hooks added to a k1os_kalico.cfg copied by an older image. They are guarded
+# so a shared configuration on /usr/data still works when the other slot holds
+# an older image without the chamber include/macros.
+CHAMBER_HOOK_START = (
+    "  {% if 'gcode_macro _KCHAMBER_START' in printer %}\n"
+    "    _KCHAMBER_START\n"
+    "  {% endif %}\n")
+CHAMBER_HOOK_BEFORE = (
+    "  {% if 'gcode_macro _KCHAMBER_BEFORE_PRINT' in printer %}\n"
+    "    _KCHAMBER_BEFORE_PRINT\n"
+    "  {% endif %}\n")
+
+
+def add_chamber_hooks(path):
+    """Add the guarded chamber start/heat-soak hooks to an existing fragment.
+
+    Also renames the hook/state macro names used by the first 1.7.0 image:
+    Klipper splits commands at a digit, so _K1OS_CHAMBER_START was invoked as
+    "_K1" ("Unknown command"). The names now contain no digits after the
+    leading underscore.
+    """
+    if not os.path.exists(path):
+        return
+    text = open(path).read()
+    out = []
+    changed = []
+    if "_K1OS_CHAMBER" in text:
+        text = text.replace("_K1OS_CHAMBER", "_KCHAMBER")
+        changed.append("renamed-legacy")
+    for name, lines in sections(text):
+        block = "".join(lines)
+        if name == "gcode_macro CX_ROUGH_G28" and "_KCHAMBER_START" not in block:
+            for i, line in enumerate(lines):
+                if line.strip().startswith("M104 S{p.g28_ext_temp}"):
+                    lines = (lines[:i + 1] + CHAMBER_HOOK_START.splitlines(True)
+                             + lines[i + 1:])
+                    changed.append("start")
+                    break
+        elif name == "gcode_macro CX_PRINT_DRAW_ONE_LINE" and "_KCHAMBER_BEFORE_PRINT" not in block:
+            for i, line in enumerate(lines):
+                if line.strip().startswith("SAVE_GCODE_STATE NAME=_k1os_purge"):
+                    lines = lines[:i] + CHAMBER_HOOK_BEFORE.splitlines(True) + lines[i:]
+                    changed.append("soak")
+                    break
+        out.extend(lines)
+    if not changed:
+        return
+    new = "".join(out)
+    if not new.endswith("\n"):
+        new += "\n"
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(new)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    print("k1os-kalico-config: updated chamber hooks (%s) in %s"
+          % (", ".join(changed), path))
+
+
 def main():
     if os.path.exists(MARK):
         split_tare(os.path.join(CFG, "printer.cfg"))
         add_later_includes(os.path.join(CFG, "k1os_kalico.cfg"))
+        add_chamber_hooks(os.path.join(CFG, "k1os_kalico.cfg"))
         add_extruder_run_current(os.path.join(CFG, "k1os_kalico.cfg"))
         add_override_includes(os.path.join(CFG, "printer.cfg"))
         add_sensor_debounce(os.path.join(CFG, "printer.cfg"))
@@ -430,6 +494,7 @@ def main():
         if f.endswith(".cfg") and f not in ("printer.cfg", "k1os_kalico.cfg") and not f.startswith("printer-"):
             drop_sections_in(os.path.join(CFG, f))
             sub_file(os.path.join(CFG, f), [(r"printer\.custom_macro\.", "printer['gcode_macro _K1OS_PARAMS'].")])
+    add_chamber_hooks(os.path.join(CFG, "k1os_kalico.cfg"))
     add_override_includes(os.path.join(CFG, "printer.cfg"))
     add_sensor_debounce(os.path.join(CFG, "printer.cfg"))
     if "reference_tare_counts" not in open(os.path.join(CFG, "printer.cfg")).read():

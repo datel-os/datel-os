@@ -1,0 +1,5 @@
+#!/bin/sh
+# Datel OS: opt-in chamber/heat-soak profiles from SSH.
+# The work is done by /usr/libexec/k1os/chamber-cli; see
+# "k1os-chamber help" for the commands.
+exec python3 /usr/libexec/k1os/chamber-cli "$@"
