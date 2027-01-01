@@ -221,3 +221,7 @@ What ran before this release, on 1 January 2027, on the K1, with an image of the
 * The start showed one failed unit, systemd-networkd's persistent storage, which ran before its directory was there. The network was not affected. The fix is in this release and was not in that image.
 
 **Nothing of this has run on a K1C, K1 SE, K1 Max or K1 Max SE with Datel OS.**
+
+## Next
+
+* **Metrics**: the Prometheus page gained the temperature supervisor's state (`datel_safety_*`), processes killed for lack of memory (`datel_oom_kills_total`), the start time of each process, which shows restarts (`datel_process_start_seconds`), the phase correction and how much of its link it uses (`klipper_phase_correction_*`), the bed mesh's lowest and highest point, the last probe, and the totals of the job history (`klipper_history_*`).
