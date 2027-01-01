@@ -1,0 +1,16 @@
+[Unit]
+Description=Datel OS warm-reboot main MCU shutdown recovery
+Requires=k1os-datadir.service
+After=k1os-datadir.service klipper.service moonraker.service
+ConditionPathExists=/usr/data/k1os/printer_data/config
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/k1os/mcu-recovery
+TimeoutStartSec=180
+RemainAfterExit=yes
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

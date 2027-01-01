@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Datel OS boot-time main-MCU shutdown recovery, run once per boot.
+
+After a warm restart from stock into Datel OS the main MCU can stay in
+shutdown; Klipper starts with "Can not update MCU 'mcu' config as it is
+shutdown".  This checks the Klipper state once Moonraker is up and issues
+FIRMWARE_RESTART (limited retries) for that specific boot error.  Unrelated
+Klipper errors are never touched.  Uses only the Python standard library and
+Moonraker's local HTTP API.  MIT License, part of Datel OS.
+"""
+from __future__ import annotations
+import argparse, json, os, re, time, urllib.parse, urllib.request
+from typing import Any, Callable, Dict, Optional
+
+DEFAULT_URL = "http://127.0.0.1:7125"
+MCU_BOOT_SHUTDOWN_RE = re.compile(
+    r"can not update mcu\b.*\bconfig\b.*\bshutdown\b"
+    r"|\bmcu\b.*\bis in a shutdown state\b", re.IGNORECASE)
+
+def log(message: str) -> None:
+    print(f"k1os-mcu-recovery: {message}", flush=True)
+
+def is_mcu_shutdown_boot_error(message: Any) -> bool:
+    return bool(MCU_BOOT_SHUTDOWN_RE.search(str(message or "")))
+
+def _request_json(url: str, data: Optional[bytes] = None, timeout: float = 10.0) -> Any:
+    req = urllib.request.Request(url, data=data, method="POST" if data is not None else "GET")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        body = resp.read()
+    if not body:
+        return {}
+    return json.loads(body.decode("utf-8", "replace"))
+
+def printer_info(base_url: str, timeout: float = 5.0) -> Dict[str, Any]:
+    data = _request_json(base_url.rstrip("/") + "/printer/info", timeout=timeout)
+    if isinstance(data, dict) and isinstance(data.get("result"), dict):
+        return data["result"]
+    return data if isinstance(data, dict) else {}
+
+def post_script(base_url: str, script: str, timeout: float = 5.0) -> Any:
+    query = urllib.parse.urlencode({"script": script})
+    return _request_json(base_url.rstrip("/") + "/printer/gcode/script?" + query, data=b"", timeout=timeout)
+
+def post_firmware_restart(base_url: str, timeout: float = 15.0) -> Any:
+    return _request_json(base_url.rstrip("/") + "/printer/firmware_restart", data=b"", timeout=timeout)
+
+def recover_mcu(base_url: str, timeout: float, poll: float, delay: float, attempts: int,
+                post_restart: Optional[Callable[[str], Any]] = None,
+                info_fn: Optional[Callable[[str], Dict[str, Any]]] = None,
+                sleep: Callable[[float], None] = time.sleep,
+                clock: Callable[[], float] = time.monotonic) -> Dict[str, Any]:
+    """Wait for Klipper; FIRMWARE_RESTART a warm-reboot MCU shutdown once/twice."""
+    if post_restart is None:
+        post_restart = post_firmware_restart
+    if info_fn is None:
+        info_fn = printer_info
+    deadline = clock() + timeout
+    restarts = 0
+    last_state = "unknown"
+    while clock() < deadline:
+        try:
+            info = info_fn(base_url)
+        except Exception:
+            info = {}
+        state = str(info.get("state") or "unknown")
+        message = str(info.get("state_message") or "")
+        last_state = state
+        if state == "ready":
+            if restarts:
+                log(f"Klipper is ready after FIRMWARE_RESTART ({restarts} attempt(s))")
+                try:
+                    post_script(base_url, 'RESPOND TYPE=echo MSG="Datel OS: recovered main MCU after warm reboot"', timeout=5.0)
+                except Exception:
+                    pass
+            return info
+        if state in ("error", "shutdown") and info:
+            if is_mcu_shutdown_boot_error(message) and restarts < attempts:
+                restarts += 1
+                log(f"main MCU stayed in shutdown after warm reboot; FIRMWARE_RESTART ({restarts}/{attempts})")
+                try:
+                    post_restart(base_url)
+                except Exception as exc:
+                    log(f"FIRMWARE_RESTART request ended: {exc}")
+                sleep(delay)
+                continue
+            log(f"Klipper is {state}: {message[:200]}")
+            return info
+        sleep(poll)
+    log(f"Klipper did not become ready within {timeout:g} s (last state: {last_state})")
+    return {}
+
+def main(argv: Optional[list] = None) -> int:
+    ap = argparse.ArgumentParser(description="Datel OS boot-time main-MCU shutdown recovery")
+    ap.add_argument("--url", default=os.environ.get("K1OS_MOONRAKER_URL", DEFAULT_URL))
+    ap.add_argument("--timeout", type=float, default=90.0)
+    ap.add_argument("--poll", type=float, default=1.0)
+    ap.add_argument("--recovery-delay", type=float, default=2.0)
+    ap.add_argument("--recovery-attempts", type=int, default=2)
+    args = ap.parse_args(argv)
+    recover_mcu(args.url.rstrip("/"), args.timeout, args.poll, args.recovery_delay, args.recovery_attempts)
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
