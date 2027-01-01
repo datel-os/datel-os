@@ -67,6 +67,24 @@ Write the result into the `SAVE_CONFIG` block.
 
 `M106 P<n>` maps 1:1, so OrcaSlicer's auxiliary fan `P2` is right; the exhaust `P3` is routed to `fan1`. The `output_pin` sliders in Mainsail send raw PWM: `fan1` spins from about 50/255, `fan2` from about 180/255.
 
+### Fan speed feedback
+
+There is none: Datel OS knows what a fan was told to do, not whether it turns. **A hotend or mainboard fan that stops is not noticed by itself**, and `rpm` in the status of `heater_fan hotend_fan` is always empty.
+
+The wiring is there. Creality's configuration names two tachometer inputs, the same on the K1, K1C, K1 SE and K1 Max:
+
+| Fan | Tachometer input |
+|---|---|
+| hotend fan | `nozzle_mcu:PB4` |
+| mainboard fan | `PC6` of the main MCU |
+
+Stock reads them with its own module `fan_feedback` and the MCU commands `config_fancheck` and `query_fancheck`; neither zklippy nor the open MCU firmware has those. The MCU firmware does have Klipper's pulse counter (`CONFIG_WANT_PULSE_COUNTER=y` on all three boards), so what is missing is the host's half: `pulse_counter` and the fan tachometer in zklippy. One `heater_fan` switches both fans and has room for one tachometer, so the mainboard fan would need a section of its own as well. None of this has been tried on a printer.
+
+Do not add these to `printer.cfg`:
+
+- `tachometer_pin`: zklippy refuses it in any fan section ("is not supported") and Klipper does not start.
+- `[fan_feedback]` from stock: zklippy has no such module. The conversion of a stock configuration removes it.
+
 ## Known behaviour
 
 - Steps go out three seconds ahead. Kalico `nov2026` generates steps only 0.45 to 0.70 s ahead of the MCU's clock; a stall of its main thread longer than that ends the print with `MCU shutdown: Timer too close`, and on the K1's two slow CPUs stalls of 0.6 to 2.1 s were recorded. Datel OS patches it to plan 4 s of moves and send steps 3.00 to 3.25 s ahead. A pause, a cancel or a change of the speed factor therefore takes effect about two seconds later than on stock Kalico; `M112` stops at once.
