@@ -1,6 +1,6 @@
 # k1os-diagnostics: mechanical and vibration diagnostics for Datel OS
 
-Self-contained diagnostics for the Creality K1C running Datel OS OS with the
+Self-contained diagnostics for the Creality K1C running Datel OS with the
 **zklippy** host (Kalico's Klipper host ported to Zig), which does not load
 Python Klipper extras and does not ship numpy or matplotlib. Everything here
 uses the Python standard library only.
