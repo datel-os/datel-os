@@ -1,0 +1,62 @@
+From: Datel OS
+Subject: [PATCH] linux-user/mmap: replace a host page past the end of its file
+
+A guest with 4 KiB pages on a host with larger ones: ld.so maps a library's
+whole address range from the file, then its data segment over the end of it.
+With 64 KiB between segments that end lies past the end of the file, so the
+host page which mmap_frag() has to fill in part is not accessible, and the
+pread() into it fails with EFAULT:
+
+  error while loading shared libraries: libcrypt.so.2: failed to map
+  segment from shared object
+
+Seen with qemu-mipsel on a Raspberry Pi 5 (16 KiB pages). The comment above
+mmap_frag() described the case as not working.
+
+Upstream-Status: Pending
+---
+--- a/linux-user/mmap.c	2027-01-02 00:07:30
++++ b/linux-user/mmap.c	2027-01-02 00:07:30
+@@ -325,16 +325,16 @@
+         }
+     }
+ }
++
++#ifndef MADV_POPULATE_WRITE
++#define MADV_POPULATE_WRITE 23 /* Linux 5.14 */
++#endif
+ 
+ /*
+  * Map an incomplete host page.
+  *
+- * Here be dragons.  This case will not work if there is an existing
+- * overlapping host page, which is file mapped, and for which the mapping
+- * is beyond the end of the file.  In that case, we will see SIGBUS when
+- * trying to write a portion of this page.
+- *
+- * FIXME: Work around this with a temporary signal handler and longjmp.
++ * Here be dragons.  An existing overlapping host page which is file mapped
++ * beyond the end of the file cannot be written to; it is replaced.
+  */
+ static bool mmap_frag(abi_ulong real_start, abi_ulong start, abi_ulong last,
+                       int prot, int flags, int fd, off_t offset)
+@@ -397,6 +397,19 @@
+         mprotect(host_start, host_page_size, host_prot_old);
+     }
+ 
++    /*
++     * The host page may be part of a file mapping and lie past the end of
++     * the file.  Any access to it is a SIGBUS, for the other guest pages in
++     * it as well, so nothing is lost when an anonymous page takes its place.
++     */
++    if (madvise(host_start, host_page_size, MADV_POPULATE_WRITE) != 0
++        && errno == EFAULT
++        && mmap(host_start, host_page_size, host_prot_old,
++                MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0)
++           == MAP_FAILED) {
++        return false;
++    }
++
+     /* Read or zero the new guest pages. */
+     if (flags & MAP_ANONYMOUS) {
+         memset(g2h_untagged(start), 0, last - start + 1);
