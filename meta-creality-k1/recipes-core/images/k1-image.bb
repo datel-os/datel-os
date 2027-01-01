@@ -46,6 +46,8 @@ IMAGE_INSTALL += "k1os-buzzer"
 # Prometheus metrics (printer, MCUs, system) on port 9101, off until turned
 # on from the touch screen or Mainsail.
 IMAGE_INSTALL += "k1os-metrics"
+# Mechanical/vibration diagnostics: Moonraker component, k1os-diag CLI and Klipper macros.
+IMAGE_INSTALL += "k1os-diagnostics"
 
 IMAGE_ROOTFS_EXTRA_SPACE = "0"
 

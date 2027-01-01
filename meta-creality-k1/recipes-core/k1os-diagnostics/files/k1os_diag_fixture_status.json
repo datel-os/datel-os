@@ -1,0 +1,343 @@
+{
+  "gcode_store": [
+    {
+      "message": "DIAG_STATUS",
+      "time": 100.0,
+      "type": "command"
+    },
+    {
+      "message": "// Datel OS diagnostics: ...",
+      "time": 100.1,
+      "type": "response"
+    },
+    {
+      "message": "!! Heater extruder not heating at expected rate",
+      "time": 90.0,
+      "type": "response"
+    },
+    {
+      "message": "// ok",
+      "time": 90.1,
+      "type": "response"
+    }
+  ],
+  "info": {
+    "klippy_version": "zklippy-gb4d6d495",
+    "state": "ready",
+    "state_message": "Printer is ready"
+  },
+  "objects": [
+    "bed_mesh",
+    "configfile",
+    "extruder",
+    "fan",
+    "gcode_macro DIAG_MESH",
+    "gcode_macro DIAG_STATUS",
+    "heater_bed",
+    "idle_timeout",
+    "input_shaper",
+    "load_cell_probe",
+    "mcu",
+    "mcu leveling_mcu",
+    "mcu nozzle_mcu",
+    "print_stats",
+    "probe",
+    "temperature_sensor chamber_temp",
+    "temperature_sensor mcu_temp",
+    "tmc2209 extruder",
+    "tmc2209 stepper_x",
+    "tmc2209 stepper_y",
+    "tmc2209 stepper_z",
+    "toolhead",
+    "webhooks"
+  ],
+  "status": {
+    "adxl345": {},
+    "bed_mesh": {
+      "mesh_matrix": [
+        [
+          -0.008,
+          -0.042,
+          -0.052,
+          -0.038,
+          0.0
+        ],
+        [
+          0.018,
+          -0.012,
+          -0.018,
+          0.0,
+          0.042
+        ],
+        [
+          0.028,
+          0.002,
+          0.0,
+          0.022,
+          0.068
+        ],
+        [
+          0.022,
+          0.0,
+          0.002,
+          0.028,
+          0.078
+        ],
+        [
+          0.0,
+          -0.018,
+          -0.012,
+          0.018,
+          0.072
+        ]
+      ],
+      "mesh_max": [
+        215.0,
+        215.0
+      ],
+      "mesh_min": [
+        5.0,
+        5.0
+      ],
+      "probed_matrix": [
+        [
+          -0.008,
+          -0.042,
+          -0.052,
+          -0.038,
+          0.0
+        ],
+        [
+          0.018,
+          -0.012,
+          -0.018,
+          0.0,
+          0.042
+        ],
+        [
+          0.028,
+          0.002,
+          0.0,
+          0.022,
+          0.068
+        ],
+        [
+          0.022,
+          0.0,
+          0.002,
+          0.028,
+          0.078
+        ],
+        [
+          0.0,
+          -0.018,
+          -0.012,
+          0.018,
+          0.072
+        ]
+      ],
+      "profile_name": "default",
+      "profiles": {
+        "default": {
+          "mesh_params": {
+            "max_x": 215.0,
+            "max_y": 215.0,
+            "min_x": 5.0,
+            "min_y": 5.0,
+            "x_count": 5,
+            "y_count": 5
+          },
+          "points": [
+            [
+              -0.008,
+              -0.042,
+              -0.052,
+              -0.038,
+              0.0
+            ],
+            [
+              0.018,
+              -0.012,
+              -0.018,
+              0.0,
+              0.042
+            ],
+            [
+              0.028,
+              0.002,
+              0.0,
+              0.022,
+              0.068
+            ],
+            [
+              0.022,
+              0.0,
+              0.002,
+              0.028,
+              0.078
+            ],
+            [
+              0.0,
+              -0.018,
+              -0.012,
+              0.018,
+              0.072
+            ]
+          ]
+        }
+      }
+    },
+    "configfile": {
+      "config": {
+        "adxl345": {
+          "axes_map": "x,-z,y",
+          "cs_pin": "nozzle_mcu:PA4"
+        },
+        "bed_mesh": {
+          "mesh_max": "215,215",
+          "mesh_min": "5,5",
+          "probe_count": "5,5"
+        },
+        "input_shaper": {
+          "shaper_freq_x": "42.2",
+          "shaper_type_x": "ei"
+        },
+        "load_cell_probe": {
+          "sensor_type": "hx711s",
+          "trigger_force": "160"
+        },
+        "phase_correction": {
+          "steppers": "stepper_x, stepper_y"
+        },
+        "printer": {
+          "kinematics": "corexy",
+          "max_accel": "12000",
+          "max_velocity": "500"
+        },
+        "resonance_tester": {
+          "accel_chip": "adxl345",
+          "accel_per_hz": "75",
+          "probe_points": "110,110,10"
+        },
+        "tmc2209 stepper_x": {
+          "run_current": "0.8"
+        }
+      }
+    },
+    "extruder": {
+      "target": 0.0,
+      "temperature": 31.8
+    },
+    "heater_bed": {
+      "target": 0.0,
+      "temperature": 32.4
+    },
+    "idle_timeout": {
+      "state": "Ready"
+    },
+    "input_shaper": {
+      "damping_ratio_x": 0.1,
+      "damping_ratio_y": 0.1,
+      "shaper_freq_x": 42.2,
+      "shaper_freq_y": 53.2,
+      "shaper_type_x": "ei",
+      "shaper_type_y": "mzv"
+    },
+    "load_cell_probe": {
+      "counts_per_gram": 116.7,
+      "force_safety_limit": 2000,
+      "is_calibrated": true,
+      "trigger_force": 160.0
+    },
+    "mcu": {
+      "last_stats": {
+        "bytes_invalid": 0,
+        "bytes_read": 123456,
+        "bytes_retransmit": 0
+      },
+      "mcu_build_versions": "gcc 13.2.0",
+      "mcu_version": "mcu0_224_000",
+      "non_critical_disconnected": false
+    },
+    "mcu leveling_mcu": {
+      "last_stats": {
+        "bytes_invalid": 0,
+        "bytes_retransmit": 2
+      },
+      "mcu_build_versions": "gcc 13.2.0",
+      "mcu_version": "bed0_223_000",
+      "non_critical_disconnected": false
+    },
+    "mcu nozzle_mcu": {
+      "last_stats": {
+        "bytes_invalid": 0,
+        "bytes_retransmit": 0
+      },
+      "mcu_build_versions": "gcc 13.2.0",
+      "mcu_version": "noz0_228_000",
+      "non_critical_disconnected": false
+    },
+    "print_stats": {
+      "filename": "",
+      "message": "",
+      "print_duration": 0.0,
+      "state": "standby"
+    },
+    "probe": {
+      "last_z_result": -0.012
+    },
+    "temperature_sensor chamber_temp": {
+      "temperature": 29.5
+    },
+    "temperature_sensor mcu_temp": {
+      "temperature": 41.25
+    },
+    "tmc2209 extruder": {
+      "drv_status": {
+        "cs_actual": 12,
+        "stst": 1
+      },
+      "run_current": 0.5
+    },
+    "tmc2209 stepper_x": {
+      "drv_status": {
+        "cs_actual": 16,
+        "ola": 1,
+        "olb": 1,
+        "stst": 1
+      },
+      "run_current": 0.8
+    },
+    "tmc2209 stepper_y": {
+      "drv_status": {
+        "cs_actual": 16,
+        "stst": 1
+      },
+      "run_current": 0.8
+    },
+    "tmc2209 stepper_z": {
+      "drv_status": {
+        "cs_actual": 16,
+        "stst": 0
+      },
+      "run_current": 0.6
+    },
+    "toolhead": {
+      "axis_maximum": [
+        235.0,
+        235.0,
+        250.0
+      ],
+      "axis_minimum": [
+        -5.0,
+        -5.0,
+        -5.0
+      ],
+      "homed_axes": "xyz"
+    },
+    "webhooks": {
+      "state": "ready",
+      "state_message": "Printer is ready"
+    }
+  }
+}
