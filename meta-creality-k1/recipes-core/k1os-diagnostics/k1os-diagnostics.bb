@@ -10,12 +10,10 @@ SRC_URI = "file://k1os-diag \
            file://k1os_diagnostics.py \
            file://diagnostics.cfg \
            file://k1os-diagnostics-moonraker.conf \
-           file://diagnostics_axis_twist.cfg.example \
            file://k1os_diag_test.py \
            file://k1os_diag_fixture_resonances_x.csv \
            file://k1os_diag_fixture_resonances_y.csv \
            file://k1os_diag_fixture_resonances_y_mismatch.csv \
-           file://k1os_diag_fixture_raw_x.csv \
            file://k1os_diag_fixture_malformed.csv \
            file://k1os_diag_fixture_status.json \
            file://k1os_diag_fixture_mesh.json"
@@ -40,8 +38,7 @@ do_install() {
     install -D -m 0644 ${WORKDIR}/k1os-diagnostics-moonraker.conf ${D}${sysconfdir}/k1os/moonraker.d/k1os-diagnostics.conf
     # DIAG_STATUS and DIAG_MESH macros; included from k1os_kalico.cfg
     install -D -m 0644 ${WORKDIR}/diagnostics.cfg ${D}${datadir}/k1os/diagnostics.cfg
-    # Reference-only example (NOT loadable in current zklippy) and README
-    install -D -m 0644 ${WORKDIR}/diagnostics_axis_twist.cfg.example ${D}${datadir}/doc/k1os-diagnostics/diagnostics_axis_twist.cfg.example
+    # README
     install -D -m 0644 ${THISDIR}/README.md ${D}${datadir}/doc/k1os-diagnostics/README.md
 }
 

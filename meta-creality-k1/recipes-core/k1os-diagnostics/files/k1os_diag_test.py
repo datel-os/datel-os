@@ -21,6 +21,7 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import math
 import os
 import py_compile
 import shutil
@@ -195,6 +196,15 @@ class FakeError(Exception):
         self.message = message
 
 
+class FakeEventLoop:
+    def __init__(self):
+        self.thread_calls = 0
+
+    async def run_in_thread(self, cb, *args):
+        self.thread_calls += 1
+        return await asyncio.to_thread(cb, *args)
+
+
 class FakeComponentServer:
     def __init__(self, fixture):
         self.fixture = fixture
@@ -202,6 +212,10 @@ class FakeComponentServer:
         self.endpoints = {}
         self.events = {}
         self.errors = []
+        self.event_loop = FakeEventLoop()
+
+    def get_event_loop(self):
+        return self.event_loop
 
     def register_remote_method(self, name, cb):
         self.methods[name] = cb
@@ -296,12 +310,25 @@ class FakeKlippyAPIs:
 # ---------------------------------------------------------------------------
 
 
-def test_analyzer(core, workdir):
+def make_raw_fixture(directory):
+    """Generate the 3200-row raw accelerometer CSV used by analyzer/CLI tests."""
+    path = os.path.join(directory, "raw_data_x_generated.csv")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("#time,accel_x,accel_y,accel_z\n")
+        for i in range(3200):
+            t = i / 800.0
+            x = 100.0 * math.sin(2 * math.pi * 42.0 * t) + 30.0 * math.sin(2 * math.pi * 68.0 * t)
+            y = 15.0 * math.sin(2 * math.pi * 42.0 * t + 0.4)
+            z = 9810.0 + 5.0 * math.sin(2 * math.pi * 42.0 * t)
+            handle.write("%.6f,%.6f,%.6f,%.6f\n" % (t, x, y, z))
+    return path
+
+
+def test_analyzer(core, workdir, raw_path):
     fx = lambda name: os.path.join(workdir, name)
     x_path = fx("k1os_diag_fixture_resonances_x.csv")
     y_path = fx("k1os_diag_fixture_resonances_y.csv")
     bad_y = fx("k1os_diag_fixture_resonances_y_mismatch.csv")
-    raw_path = fx("k1os_diag_fixture_raw_x.csv")
 
     res, plot = core.analyze_files([x_path, y_path])
     check("analyze: two groups", len(res["groups"]) == 2, res["groups"])
@@ -660,7 +687,7 @@ def test_status(core, workdir):
     return fixture
 
 
-def test_cli(workdir, fixture):
+def test_cli(workdir, fixture, raw_path):
     cli = os.path.join(workdir, "k1os-diag")
     env = dict(os.environ)
     env["PYTHONIOENCODING"] = "utf-8"
@@ -683,7 +710,6 @@ def test_cli(workdir, fixture):
 
     x_path = os.path.join(workdir, "k1os_diag_fixture_resonances_x.csv")
     y_path = os.path.join(workdir, "k1os_diag_fixture_resonances_y.csv")
-    raw_path = os.path.join(workdir, "k1os_diag_fixture_raw_x.csv")
     bad_path = os.path.join(workdir, "k1os_diag_fixture_malformed.csv")
     tmp = tempfile.mkdtemp(prefix="k1os-diag-cli-")
     server = FakeMoonraker(fixture)
@@ -909,6 +935,8 @@ def test_component(core, workdir, fixture):
             job = status["job"]
             check("component: job done", job["state"] == "done" and job["error"] is None,
                   (job.get("state"), job.get("error"), job.get("log")))
+            check("component: analysis ran off the event loop",
+                  srv.event_loop.thread_calls >= 1, srv.event_loop.thread_calls)
             tests = [g for g in klippy.gcode if g.startswith("TEST_RESONANCES")]
             check("component: TEST_RESONANCES commands for X and Y",
                   len(tests) == 2 and tests[0].startswith("TEST_RESONANCES AXIS=X NAME=k1os_")
@@ -1049,8 +1077,7 @@ def test_compile(workdir):
               and 'action_call_remote_method("k1os_diag_mesh")' in cfg)
         import re as _re
         macros = sorted(_re.findall(r"^\[gcode_macro ([^\]]+)\]", cfg, _re.M))
-        check("cfg: DIAG_STATUS, DIAG_MESH and LOAD_CELL_ZERO macros", macros == ["DIAG_MESH", "DIAG_STATUS", "LOAD_CELL_ZERO"], macros)
-        check("cfg: LOAD_CELL_ZERO calibrates tare and saves config", "LOAD_CELL_CALIBRATE TARE=true SAVE=true" in cfg and "SAVE_CONFIG" in cfg)
+        check("cfg: only DIAG_STATUS and DIAG_MESH macros", macros == ["DIAG_MESH", "DIAG_STATUS"], macros)
         conf = open(os.path.join(workdir, "k1os-diagnostics-moonraker.conf"), encoding="utf-8").read()
         check("conf: section header", conf.splitlines()[0].startswith("#")
               and "\n[k1os_diagnostics]\n" in conf)
@@ -1066,13 +1093,18 @@ def main() -> int:
             print("missing %s in %s" % (name, workdir))
             return 2
     core = load_module("k1os_diag_core", os.path.join(workdir, "k1os_diag_core.py"))
-    res, plot = test_analyzer(core, workdir)
-    test_report(core, workdir, res, plot)
-    test_mesh(core, workdir)
-    fixture = test_status(core, workdir)
-    test_compile(workdir)
-    test_cli(workdir, fixture)
-    test_component(core, workdir, fixture)
+    raw_tmp = tempfile.mkdtemp(prefix="k1os-diag-raw-")
+    try:
+        raw_path = make_raw_fixture(raw_tmp)
+        res, plot = test_analyzer(core, workdir, raw_path)
+        test_report(core, workdir, res, plot)
+        test_mesh(core, workdir)
+        fixture = test_status(core, workdir)
+        test_compile(workdir)
+        test_cli(workdir, fixture, raw_path)
+        test_component(core, workdir, fixture)
+    finally:
+        shutil.rmtree(raw_tmp, ignore_errors=True)
     print("\nk1os_diagnostics tests: %d passed, %d failed" % (PASS, FAIL))
     if FAILURES:
         print("failed: " + ", ".join(FAILURES))

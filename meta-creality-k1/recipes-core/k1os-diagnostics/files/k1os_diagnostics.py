@@ -164,6 +164,7 @@ def axis_label(axis: str) -> str:
 class K1osDiagnostics:
     def __init__(self, config: ConfigHelper) -> None:
         self.server = config.get_server()
+        self.eventloop = self.server.get_event_loop()
         self.enabled: bool = config.getboolean("enabled", True)
         self.output_dir: str = str(config.get("output_dir", DEFAULT_OUTPUT_DIR))
         dirs_raw = str(config.get("resonance_dirs", "/tmp"))
@@ -604,10 +605,15 @@ class K1osDiagnostics:
                 for label, path in found
             ]
             self._job_log(job, "Analysing %d CSV file(s)" % len(found))
-            result, plot_data = core.analyze_files(
-                found, min_freq=core.DEFAULT_MIN_FREQ, max_freq=max_freq)
-            artifacts = core.write_report(result, plot_data, self.output_dir,
-                                          label="resonance")
+            def analyze():
+                result, plot_data = core.analyze_files(
+                    found, min_freq=core.DEFAULT_MIN_FREQ, max_freq=max_freq)
+                artifacts = core.write_report(result, plot_data, self.output_dir,
+                                              label="resonance")
+                return result, artifacts
+            # Pure-Python FFT + SVG writing is too heavy for Moonraker's event
+            # loop on the X2000; run it in the server's worker thread.
+            result, artifacts = await self.eventloop.run_in_thread(analyze)
             job["reports"] = artifacts
             job["text"] = result.get("text")
             job["result"] = result

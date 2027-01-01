@@ -1,7 +1,7 @@
 # k1os-diagnostics: mechanical and vibration diagnostics for Datel OS
 
-Self-contained diagnostics for the Creality K1C running Datel OS with the
-**zklippy** host (Kalico's Klipper host ported to Zig), which does not load
+Self-contained diagnostics for Creality K1-family printers running Datel OS
+with the **zklippy** host (Kalico's Klipper host ported to Zig), which does not load
 Python Klipper extras and does not ship numpy or matplotlib. Everything here
 uses the Python standard library only.
 
@@ -12,7 +12,6 @@ uses the Python standard library only.
 | `k1os-diag` | CLI: `status`, `mesh`, `analyze`, `resonance` (works offline for `analyze`) |
 | `diagnostics.cfg` | Klipper macros `DIAG_STATUS` and `DIAG_MESH` (console output only, no motion) |
 | `k1os-diagnostics-moonraker.conf` | Moonraker config fragment: `[k1os_diagnostics]` |
-| `diagnostics_axis_twist.cfg.example` | Reference only, **not loadable on current zklippy** (see below) |
 | `k1os_diag_test.py`, `k1os_diag_fixture_*` | Host-side tests and synthetic fixtures (run by the recipe's `do_compile`) |
 
 MIT License, part of Datel OS. The CSV column layouts and shaper frequency
@@ -28,27 +27,13 @@ ratios were derived from Kalico/Klipper's `shaper_calibrate.py` /
 | `k1os-diag` | `/usr/bin/k1os-diag` | **0755** |
 | `diagnostics.cfg` | `/usr/share/k1os/diagnostics.cfg` | 0644 |
 | `k1os-diagnostics-moonraker.conf` | `/etc/k1os/moonraker.d/k1os-diagnostics.conf` | 0644 |
-| `diagnostics_axis_twist.cfg.example` | `/usr/share/doc/k1os-diagnostics/diagnostics_axis_twist.cfg.example` | 0644 |
 | `README.md` | `/usr/share/doc/k1os-diagnostics/README.md` | 0644 |
 
-Integration for the orchestrator (outside this recipe's write scope):
-
-* Klipper: add `[include /usr/share/k1os/diagnostics.cfg]` (or a
-  `[include /usr/share/k1os/diagnostics*.cfg]` wildcard) to `k1os_kalico.cfg`
-  or the printer config, like the buzzer/metrics includes. The `.cfg.example`
-  file is intentionally under `/usr/share/doc`, not `/usr/share/k1os`, so no
-  wildcard can pick it up.
-* Moonraker: `/etc/k1os/moonraker.d/k1os-diagnostics.conf` is appended once to
-  `moonraker.conf` by `k1os-datadir-setup` (section `[k1os_diagnostics]`). For
-  a rootfs overlay on an existing config, append the fragment or rerun the
-  setup script logic. The component loads with the new section; restart
-  Moonraker afterwards.
-* Overlay manifest hint (`tools/rootfs-overlay.py` auto mode only marks
-  `.py`/`.sh` executable, so give the CLI an explicit mode):
-  `file|.../files/k1os-diag|/usr/bin/k1os-diag|0755` and `file` entries with
-  `0644` for the Python library, component, cfg and conf fragment.
-* Reports directory `/usr/data/k1os/diagnostics` is created on demand (under
-  the writable `/usr/data/k1os` namespace; no tmpfiles entry needed).
+Integration: the image recipe installs these files; `k1os_kalico.cfg` includes
+`/usr/share/k1os/diagnostics.cfg`, and `k1os-datadir-setup` appends
+`/etc/k1os/moonraker.d/k1os-diagnostics.conf` to `moonraker.conf` once
+(section `[k1os_diagnostics]`). Reports are written to
+`/usr/data/k1os/diagnostics` on demand.
 
 ## Config defaults (`[k1os_diagnostics]` in moonraker.conf)
 
@@ -278,7 +263,7 @@ builds `<tempdir>/<base>_<axis>[_<chip>][_<point>]_<suffix>.csv` (base
 falls back to a snapshot scan so it does not depend on one exact naming path
 on hardware that has not been tested live yet.
 
-## zklippy capability findings (item 4 research)
+## zklippy capability findings
 
 Evidence from the shipped zklippy binary
 (`/usr/share/klipper/zklippy`, recipe `zklippy_git.bb` SRCREV
@@ -294,11 +279,10 @@ strings tool (`strings -t d zklippy | grep ...`).
 | `TEST_RESONANCES` | **works** | `Runs the resonance test for a specified axis`, `Unsupported output '', only 'resonances' and 'raw_data' are supported` @~166.7k, `Resonances data written to` @166660, `Shaper calibration data written to  file` @165752, `Invalid NAME parameter`. `OUTPUT=resonances` and `OUTPUT=raw_data`, `NAME=`, `POINT=` supported. |
 | `BED_MESH_CALIBRATE` / `BED_MESH_PROFILE` / `BED_MESH_OUTPUT` | **works** | command names @257900 / @258353 / @254985; status strings `probed_matrix` @224378, `mesh_matrix` @224366, `profile_name` @247156. `BED_MESH_MAP` is **absent**; this tool uses the `bed_mesh` status object instead. |
 | `BED_MESH_CHECK` | **not available, and not a Kalico/Klipper command** | absent from zklippy strings and from the shipped Kalico docs (`G-Codes.md`, `Status_Reference.md`). It is a Creality/community/Shake&Tune-style helper. Replaced by `DIAG_MESH` / `k1os-diag mesh`. |
-| `[axis_twist_compensation]` | **not available - would fail to load** | zklippy contains the literal error `axis_twist_compensation is not ported` @250905; `AXIS_TWIST_COMPENSATION_CALIBRATE` is absent. **Do not add this section to a zklippy printer config.** `diagnostics_axis_twist.cfg.example` is reference-only under `/usr/share/doc`, never included. Upstream docs: `Axis_Twist_Compensation.md` (shipped from Kalico `nov2026`; newer API with `reference_probe`, `PROBE=`/`REFERENCE_PROBE=`, mesh map). |
+| `[axis_twist_compensation]` | **not available - would fail to load** | zklippy contains the literal error `axis_twist_compensation is not ported` @250905; `AXIS_TWIST_COMPENSATION_CALIBRATE` is absent. Do not add this section to a zklippy printer config. |
 | `skew_correction` (`SKEW_PROFILE`, `CALIBRATE_SKEW`) | **not available** | no `skew_correction`, `SKEW_PROFILE`, `CALIBRATE_SKEW` strings in zklippy. `Skew_Correction.md` is Kalico's doc, not a zklippy feature. Cannot be installed as a Python extra (zklippy does not load Python extras). Bed mesh still compensates the measured bed shape. |
 | `save_variables`, `gcode_shell_command` | **not available** | no `save_variables`/`SAVE_VARIABLES`/`gcode_shell_command`/`GCODE_SHELL_COMMAND` strings. |
 | Shake&Tune / other Python Klipper extras | **cannot load** | zklippy is a Zig binary with no Python plugin loader. That is why the analyzer lives in Moonraker (Python) and uses stdlib only. |
-| `LOAD_CELL_CALIBRATE`, `LOAD_CELL_PROBE_CALIBRATE`, `LOAD_CELL_DIAGNOSTIC`, `LOAD_CELL_READ` | **present** | names @257880/@257919/@259418/@259322; messages `Load cell calibration settings:`, `Load cell has not been calibrated. Run LOAD_CELL_CALIBRATE first.`, tap-quality / drift messages. Four HX711 load cells (`sensor_type: hx711s`) in `k1os_kalico.cfg`. |
 | `PHASE_CORRECTION_CALIBRATE/STATUS/ENABLE/DISABLE/...` | **present** | @257853/@255697 etc.; `phase_correction` section in `k1os_kalico.cfg`; `PHASE_CORRECTION_CALIBRATE` uses the toolhead ADXL345 (about 12 minutes). |
 
 Links: Kalico `nov2026` [resonance_tester.py](https://github.com/pellcorp/kalico/blob/nov2026/klippy/extras/resonance_tester.py),
@@ -306,44 +290,11 @@ Links: Kalico `nov2026` [resonance_tester.py](https://github.com/pellcorp/kalico
 [Axis_Twist_Compensation.md](https://github.com/pellcorp/kalico/blob/nov2026/docs/Axis_Twist_Compensation.md),
 [Skew_Correction.md](https://github.com/pellcorp/kalico/blob/nov2026/docs/Skew_Correction.md),
 [G-Codes.md](https://github.com/pellcorp/kalico/blob/nov2026/docs/G-Codes.md),
-[Measuring_Resonances.md](https://github.com/pellcorp/kalico/blob/nov2026/docs/Measuring_Resonances.md),
-[Load_Cell.md](https://github.com/pellcorp/kalico/blob/nov2026/docs/Load_Cell.md).
-zklippy source the zklippy source archive attached to releases is private; the binary in the image and
-its printable strings are the evidence available here.
-
-### Stale documentation suggestion for the orchestrator (outside this recipe's scope)
-
-* `docs/KALICO.md` section "Calibration" step 3 still says
-  `SHAPER_CALIBRATE` does not work on the printer and sends users to
-  `TEST_RESONANCES OUTPUT=raw_data` + `tools/shaper-fit.sh`. That is outdated:
-  `docs/HISTORY.md` (1.3.0) and `TODO.md` record working `SHAPER_CALIBRATE` on
-  zklippy, and zklippy supports the command. Update it to mention
-  `SHAPER_CALIBRATE` (then `SAVE_CONFIG`) and `k1os-diag resonance`/`analyze`.
-* `docs/DIAGNOSTICS.md`, `README.md`, `docs/README.md`, `TODO.md` can mention
-  `DIAG_STATUS`, `DIAG_MESH`, `k1os-diag`, reports in
-  `/usr/data/k1os/diagnostics`, and the zklippy limitations above.
-* No repo files outside `meta-creality-k1/recipes-core/k1os-diagnostics/`
-  were changed by this workstream.
-
-### Load cell / probe calibration guidance (for the docs)
-
-* `LOAD_CELL_CALIBRATE` works in zklippy and is interactive: remove load, run
-  `TARE`; apply a known force (about 6 kg per `docs/KALICO.md`) on the bed
-  scale, `CALIBRATE GRAMS=<grams>`; `ACCEPT`; `SAVE_CONFIG`. With four HX711
-  channels (`hx711s`) the saved `reference_tare_counts` is a 4-value list;
-  `k1os-kalico-config` rewrites a legacy single value on start.
-* `LOAD_CELL_DIAGNOSTIC` collects 10 s of samples (samples/s, saturated,
-  unique values, range; grams after calibration) and `LOAD_CELL_PROBE_CALIBRATE`
-  exists in zklippy for probe-specific calibration/tap quality. Use them
-  before changing `trigger_force` (currently 160 g) or `z_offset`.
-* `DIAG_STATUS` shows `load_cell_probe` calibration fields and last probe Z
-  result; mesh diagnostics help separate probe issues (single bad point /
-  large neighbour step) from bed shape (range/tilt).
-* Phase correction: `PHASE_CORRECTION_STATUS` shows tables; calibrate with
-  `G28` then `PHASE_CORRECTION_CALIBRATE` while idle (about 12 min, uses the
-  same ADXL345). A driver current/microstep change disables it until
-  re-calibrated. `k1os-diag resonance` does not touch phase correction; run
-  the shaper/phase calibration separately.
+[Measuring_Resonances.md](https://github.com/pellcorp/kalico/blob/nov2026/docs/Measuring_Resonances.md).
+The zklippy source for the image is published with every release
+(`datel-os-vX.Y.Z-zklippy-src.tar.gz`, see `docs/LICENSES.md`); the capability
+checks above were made against the shipped binary's printable strings and the
+Kalico sources.
 
 ## Tests
 
@@ -453,9 +404,7 @@ Limitations:
 * Mesh staleness by age cannot be checked (Klipper exposes no profile
   timestamp); only unsaved/mismatched profiles and poor shape are flagged.
 * `axis_twist_compensation`, `skew_correction`, `BED_MESH_CHECK` and Shake&Tune
-  remain unavailable on zklippy; see the capability table above. The
-  `diagnostics_axis_twist.cfg.example` file must not be included on the
-  current image.
+  remain unavailable on zklippy; see the capability table above.
 * `DIAG_STATUS`/`DIAG_MESH` console output is line-based `RESPOND TYPE=echo`
   and lines are truncated around 220 characters; use `k1os-diag status --json`
   or `/server/k1os/diagnostics/status` for full data.
