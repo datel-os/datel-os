@@ -1,0 +1,11 @@
+[Unit]
+Description=Check the shared printer data filesystem before mounting /usr/data
+DefaultDependencies=no
+Before=usr-data.mount
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/k1os/fsck-data
+TimeoutStartSec=120
+RemainAfterExit=yes

@@ -1,6 +1,8 @@
 [Unit]
 Description=Persistent printer data (shared with the stock slot)
 Before=local-fs.target
+Requires=k1os-fsck-data.service
+After=k1os-fsck-data.service
 
 [Mount]
 What=/dev/mmcblk0p10
