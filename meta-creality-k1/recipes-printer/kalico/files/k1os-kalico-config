@@ -229,6 +229,9 @@ LATER_INCLUDES = (
     ("/usr/share/k1os/diagnostics*.cfg",
      "# Diagnostics macros: DIAG_STATUS and DIAG_MESH, handled by Moonraker's\n"
      "# k1os_diagnostics component; resonance graphs come from `k1os-diag`.\n"),
+    ("/usr/share/k1os/safety*.cfg",
+     "# Safety supervisor macros: SAFETY_STATUS/ACK/ENABLE/DISABLE and\n"
+     "# FAN_STATUS/FAN_HEALTH, handled by Moonraker's k1os_safety component.\n"),
 )
 
 
