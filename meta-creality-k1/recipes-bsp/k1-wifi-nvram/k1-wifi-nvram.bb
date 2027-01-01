@@ -5,7 +5,7 @@ linux-firmware (brcmfmac43430-sdio.bin). This file is vendor data, not code."
 LICENSE = "CLOSED"
 
 SRC_URI = "file://nvram-ap6212a-k1.txt"
-S = "${WORKDIR}"
+S = "${UNPACKDIR}"
 
 inherit allarch
 
@@ -13,7 +13,7 @@ inherit allarch
 # for the generic name; both lead to the K1 file.
 do_install() {
     install -d ${D}${nonarch_base_libdir}/firmware/brcm
-    install -m 0644 ${WORKDIR}/nvram-ap6212a-k1.txt \
+    install -m 0644 ${UNPACKDIR}/nvram-ap6212a-k1.txt \
         "${D}${nonarch_base_libdir}/firmware/brcm/brcmfmac43430-sdio.creality,k1.txt"
     ln -sf "brcmfmac43430-sdio.creality,k1.txt" \
         ${D}${nonarch_base_libdir}/firmware/brcm/brcmfmac43430-sdio.txt

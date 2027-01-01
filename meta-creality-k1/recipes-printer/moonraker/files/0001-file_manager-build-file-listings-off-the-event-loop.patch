@@ -11,6 +11,7 @@ keeps a core busy at print start) and the web UI appeared to hang.
 
 Both listings only read the filesystem and the in-memory metadata cache,
 so run them in the executor the way the move and copy handlers already do.
+Upstream-Status: Pending
 ---
  moonraker/components/file_manager/file_manager.py | 14 +++++++++++---
  1 file changed, 11 insertions(+), 3 deletions(-)

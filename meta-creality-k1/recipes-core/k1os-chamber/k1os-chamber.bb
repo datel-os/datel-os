@@ -12,22 +12,22 @@ SRC_URI = "file://k1os-chamber \
            file://k1os-chamber-profiles.json \
            file://k1os-chamber-moonraker.conf \
            file://k1os_chamber_test.py"
-S = "${WORKDIR}"
+S = "${UNPACKDIR}"
 
 inherit allarch
 
 do_compile() {
-    sh -n ${WORKDIR}/k1os-chamber
-    python3 ${WORKDIR}/k1os_chamber_test.py ${WORKDIR}
+    sh -n ${UNPACKDIR}/k1os-chamber
+    python3 ${UNPACKDIR}/k1os_chamber_test.py ${UNPACKDIR}
 }
 
 do_install() {
-    install -D -m 0755 ${WORKDIR}/k1os-chamber ${D}${bindir}/k1os-chamber
-    install -D -m 0755 ${WORKDIR}/k1os_chamber_cli.py ${D}${libexecdir}/k1os/chamber-cli
-    install -D -m 0644 ${WORKDIR}/k1os_chamber.py ${D}${datadir}/moonraker/moonraker/components/k1os_chamber.py
-    install -D -m 0644 ${WORKDIR}/k1os-chamber-moonraker.conf ${D}${sysconfdir}/k1os/moonraker.d/k1os-chamber.conf
-    install -D -m 0644 ${WORKDIR}/k1os_chamber.cfg ${D}${datadir}/k1os/chamber.cfg
-    install -D -m 0644 ${WORKDIR}/k1os-chamber-profiles.json ${D}${datadir}/k1os/chamber-profiles.json
+    install -D -m 0755 ${UNPACKDIR}/k1os-chamber ${D}${bindir}/k1os-chamber
+    install -D -m 0755 ${UNPACKDIR}/k1os_chamber_cli.py ${D}${libexecdir}/k1os/chamber-cli
+    install -D -m 0644 ${UNPACKDIR}/k1os_chamber.py ${D}${datadir}/moonraker/moonraker/components/k1os_chamber.py
+    install -D -m 0644 ${UNPACKDIR}/k1os-chamber-moonraker.conf ${D}${sysconfdir}/k1os/moonraker.d/k1os-chamber.conf
+    install -D -m 0644 ${UNPACKDIR}/k1os_chamber.cfg ${D}${datadir}/k1os/chamber.cfg
+    install -D -m 0644 ${UNPACKDIR}/k1os-chamber-profiles.json ${D}${datadir}/k1os/chamber-profiles.json
     install -D -m 0644 ${THISDIR}/README.md ${D}${datadir}/doc/k1os-chamber/README.md
 }
 

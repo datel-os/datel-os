@@ -20,8 +20,8 @@ SRC_URI = "git://github.com/NebulaOS-KE/NebulaOS-kernel.git;protocol=https;branc
            file://0002-main-fall-back-to-the-built-in-bootcmd.patch \
           "
 SRCREV = "d86790d2e23178e52054c71562f9c40994a5469b"
-PV = "2013.07+git${SRCPV}"
-S = "${WORKDIR}/u-boot"
+PV = "2013.07+git"
+S = "${UNPACKDIR}/u-boot"
 B = "${S}"
 
 COMPATIBLE_MACHINE = "creality-k1"
@@ -44,11 +44,11 @@ EXTRA_OEMAKE = 'CROSS_COMPILE=${TARGET_PREFIX} CC="${TARGET_PREFIX}gcc ${TOOLCHA
                 HOSTCC="${BUILD_CC} ${BUILD_CFLAGS} ${BUILD_LDFLAGS}" HOSTSTRIP=true'
 
 do_configure() {
-    install -m 0644 ${WORKDIR}/creality_k1.h ${S}/include/configs/creality_k1.h
+    install -m 0644 ${UNPACKDIR}/creality_k1.h ${S}/include/configs/creality_k1.h
     rm -rf ${S}/board/ingenic/creality_k1
     install -d ${S}/board/ingenic/creality_k1
-    install -m 0644 ${WORKDIR}/board/* ${S}/board/ingenic/creality_k1/
-    grep -q '^creality_k1[[:space:]]' ${S}/boards.cfg || cat ${WORKDIR}/boards-creality_k1.cfg >> ${S}/boards.cfg
+    install -m 0644 ${UNPACKDIR}/board/* ${S}/board/ingenic/creality_k1/
+    grep -q '^creality_k1[[:space:]]' ${S}/boards.cfg || cat ${UNPACKDIR}/boards-creality_k1.cfg >> ${S}/boards.cfg
     # The tree knows compilers up to GCC 12 (include/linux/compiler-gccN.h);
     # newer ones need the same header, or even autoconf.mk comes out empty.
     for v in 13 14 15 16; do

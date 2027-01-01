@@ -11,7 +11,7 @@ SRC_URI = "https://ziglang.org/download/${PV}/zig-${ZIG_HOST}-${PV}.tar.xz;name=
 # from https://ziglang.org/download/index.json
 SRC_URI[aarch64-linux.sha256sum] = "a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795"
 SRC_URI[x86_64-linux.sha256sum] = "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a"
-S = "${WORKDIR}/zig-${ZIG_HOST}-${PV}"
+S = "${UNPACKDIR}/zig-${ZIG_HOST}-${PV}"
 
 inherit native
 

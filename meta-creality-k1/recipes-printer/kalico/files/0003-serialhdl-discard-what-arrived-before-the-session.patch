@@ -32,6 +32,8 @@ bytes under each of the two serial drivers, 0 of 100 with the 20 ms added,
 times against microcontrollers that kept running: bytes_invalid 0 on all
 three links every time.
 
+Upstream-Status: Pending
+
 diff --git a/klippy/serialhdl.py b/klippy/serialhdl.py
 index 761a330..1747ef7 100644
 --- a/klippy/serialhdl.py

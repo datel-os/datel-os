@@ -12,7 +12,7 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda
 SRC_URI = "file://k1os-twitch file://k1os-twitch.service file://k1os-twitch-autostart.service \
            file://k1os-twitch-asvc file://moonraker-k1os-twitch.conf file://twitch.env.example \
            file://k1os_stream.py file://k1os_stream.cfg file://k1os-stream.conf"
-S = "${WORKDIR}"
+S = "${UNPACKDIR}"
 
 inherit systemd
 

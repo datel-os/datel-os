@@ -17,8 +17,7 @@ SRC_URI = "git://github.com/pellcorp/kalico.git;protocol=https;branch=nov2026 \
            file://0002-load_cell-measure-only-while-the-samples-are-used.patch \
            file://0003-serialhdl-discard-what-arrived-before-the-session.patch"
 SRCREV = "e907be1bf7d126658f1e2fa5c39ed971551d82e2"
-PV = "nov2026+git${SRCPV}"
-S = "${WORKDIR}/git"
+PV = "nov2026+git"
 
 inherit python3native systemd
 
@@ -45,7 +44,7 @@ do_configure() {
 }
 
 do_compile() {
-    python3 ${WORKDIR}/k1os-kalico-config-test.py ${WORKDIR}/k1os-kalico-config
+    python3 ${UNPACKDIR}/k1os-kalico-config-test.py ${UNPACKDIR}/k1os-kalico-config
     cd ${S}/klippy/chelper
     srcs=$(python3 -c 'import re;print(" ".join(re.findall(r"[\x27\"]([A-Za-z0-9_]+\.c)[\x27\"]", re.search(r"SOURCE_FILES = \[(.*?)\]",open("__init__.py").read(),re.S).group(1))))')
     ${CC} ${CFLAGS} ${LDFLAGS} -Wall -O2 -shared -fPIC -flto -fwhole-program -fno-use-linker-plugin \
@@ -67,11 +66,11 @@ do_install() {
     echo "kalico-nov2026-g${@d.getVar('SRCREV')[:8]}" > ${D}${KLIPPER_DIR}/klippy/.version
 
     install -d ${D}${systemd_system_unitdir} ${D}${libexecdir}/k1os ${D}${sysconfdir}/k1os
-    install -m 0644 ${WORKDIR}/klipper.service ${WORKDIR}/k1os-kalico-config.service ${D}${systemd_system_unitdir}/
-    install -m 0755 ${WORKDIR}/k1os-kalico-config ${D}${libexecdir}/k1os/kalico-config
-    install -m 0644 ${WORKDIR}/k1os_kalico.cfg ${D}${sysconfdir}/k1os/k1os_kalico.cfg
+    install -m 0644 ${UNPACKDIR}/klipper.service ${UNPACKDIR}/k1os-kalico-config.service ${D}${systemd_system_unitdir}/
+    install -m 0755 ${UNPACKDIR}/k1os-kalico-config ${D}${libexecdir}/k1os/kalico-config
+    install -m 0644 ${UNPACKDIR}/k1os_kalico.cfg ${D}${sysconfdir}/k1os/k1os_kalico.cfg
     install -d ${D}${datadir}/k1os
-    install -m 0644 ${WORKDIR}/pause_resume.cfg ${D}${datadir}/k1os/pause_resume.cfg
+    install -m 0644 ${UNPACKDIR}/pause_resume.cfg ${D}${datadir}/k1os/pause_resume.cfg
 }
 
 FILES:${PN}-common = "${KLIPPER_DIR}/config ${KLIPPER_DIR}/docs \

@@ -30,10 +30,11 @@ inherit kernel
 SRC_URI = "git://github.com/datel-os/k1-linux.git;protocol=https;branch=main \
            file://logo_datel_clut224.ppm"
 SRCREV = "2e1c37fb4c78e48bca26937a3c99505066d2051b"
-S = "${WORKDIR}/git"
+# kernel.bbclass moves the tree from here to where the other recipes look for it
+S = "${UNPACKDIR}/${BP}"
 
 LINUX_VERSION = "7.3.11"
-PV = "${LINUX_VERSION}+git${SRCPV}"
+PV = "${LINUX_VERSION}+git"
 
 COMPATIBLE_MACHINE = "creality-k1"
 
@@ -60,11 +61,11 @@ do_configure:prepend() {
     [ -f ${REGDB_DIR}/regulatory.db ] && [ -f ${REGDB_DIR}/regulatory.db.p7s ] || bbfatal "regulatory.db is missing in ${REGDB_DIR}"
     install -d ${S}/k1os-firmware
     install -m 0644 ${REGDB_DIR}/regulatory.db ${REGDB_DIR}/regulatory.db.p7s ${S}/k1os-firmware/
-    install -m 0644 ${WORKDIR}/logo_datel_clut224.ppm ${S}/k1os-firmware/
-    cp ${S}/arch/mips/configs/k1_defconfig ${WORKDIR}/defconfig
+    install -m 0644 ${UNPACKDIR}/logo_datel_clut224.ppm ${S}/k1os-firmware/
+    cp ${S}/arch/mips/configs/k1_defconfig ${UNPACKDIR}/defconfig
     printf '%s\n' 'CONFIG_EXTRA_FIRMWARE="regulatory.db regulatory.db.p7s"' \
         'CONFIG_EXTRA_FIRMWARE_DIR="k1os-firmware"' \
-        'CONFIG_LOGO_LINUX_CLUT224_FILE="k1os-firmware/logo_datel_clut224.ppm"' >> ${WORKDIR}/defconfig
+        'CONFIG_LOGO_LINUX_CLUT224_FILE="k1os-firmware/logo_datel_clut224.ppm"' >> ${UNPACKDIR}/defconfig
     rm -f ${B}/.config
 }
 

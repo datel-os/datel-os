@@ -11,13 +11,13 @@ Our code, recipes, scripts, documentation and artwork are under the MIT license 
 | Mbed TLS 3.6.2 (the DTLS handshake of WebRTC, inside `k1os-camera`) | Apache-2.0 | [Mbed-TLS/mbedtls](https://github.com/Mbed-TLS/mbedtls) |
 | Zig 0.17.1 (build tool only) | MIT | [ziglang.org](https://ziglang.org/) |
 | Spleen bitmap font | BSD-2-Clause | [fcambus/spleen](https://github.com/fcambus/spleen) |
-| datel-ui, the touch screen (LVGL 9.3, Montserrat, Material Symbols inside) | GPL-3.0 (LVGL MIT, Montserrat OFL-1.1, Material Symbols Apache-2.0) | `datel-os/k1-datel-ui` (a private repository) |
+| datel-ui, the touch screen (LVGL 9.6, Montserrat, Material Symbols inside) | GPL-3.0 (LVGL MIT, Montserrat OFL-1.1, Material Symbols Apache-2.0) | `datel-os/k1-datel-ui` (a private repository) |
 | Wi-Fi firmware `brcmfmac43430-sdio.bin` | linux-firmware license (binary) | linux-firmware |
 | AP6212A NVRAM | vendor calibration data, no stated license | Ingenic SDK / stock firmware |
 | Four fixes (error answers of Tornado, long uploads, updates during a calibration, bouncing filament sensors) | MIT | after [peva3/K1C-Next-Gen](https://github.com/peva3/K1C-Next-Gen), a fork of Datel OS |
 | The K1 SE's panel in the kernel's st7701 driver | GPL-2.0 | peva3, [K1C-Next-Gen](https://github.com/peva3/K1C-Next-Gen), taken into [datel-os/k1-linux](https://github.com/datel-os/k1-linux/pull/42) |
 | The load cells' tare on the first start (`k1os-first-tare`) | MIT | after the same project |
 | The Cura printer definition of the K1C in `profiles/cura/` (not in the image) | LGPL-3.0 | after UltiMaker's definition of the K1 Max (Itay Grudev) in [Ultimaker/Cura](https://github.com/Ultimaker/Cura) |
-| Yocto poky, meta-openembedded | MIT and per-package licenses | upstream |
+| Yocto openembedded-core, meta-yocto, meta-openembedded | MIT and per-package licenses | upstream |
 
 Neither the image nor a release contains the stock bootloader (SPL, U-Boot), the RTOS `zero.bin` of the third core, or the contents of partition `mmcblk0p9`. Nothing is taken from the unlicensed pellcorp/creality repository.

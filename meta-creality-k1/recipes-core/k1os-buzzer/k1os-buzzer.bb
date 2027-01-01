@@ -7,19 +7,19 @@ SRC_URI = "file://k1os-beep \
            file://k1os_buzzer.cfg \
            file://k1os-buzzer-moonraker.conf \
            file://k1os_buzzer_test.py"
-S = "${WORKDIR}"
+S = "${UNPACKDIR}"
 
 inherit allarch
 
 do_compile() {
-    python3 ${WORKDIR}/k1os_buzzer_test.py ${WORKDIR}/k1os-beep ${WORKDIR}/k1os_buzzer.py
+    python3 ${UNPACKDIR}/k1os_buzzer_test.py ${UNPACKDIR}/k1os-beep ${UNPACKDIR}/k1os_buzzer.py
 }
 
 do_install() {
-    install -D -m 0755 ${WORKDIR}/k1os-beep ${D}${bindir}/k1os-beep
-    install -D -m 0644 ${WORKDIR}/k1os_buzzer.py ${D}${datadir}/moonraker/moonraker/components/k1os_buzzer.py
-    install -D -m 0644 ${WORKDIR}/k1os-buzzer-moonraker.conf ${D}${sysconfdir}/k1os/moonraker.d/k1os-buzzer.conf
-    install -D -m 0644 ${WORKDIR}/k1os_buzzer.cfg ${D}${datadir}/k1os/buzzer.cfg
+    install -D -m 0755 ${UNPACKDIR}/k1os-beep ${D}${bindir}/k1os-beep
+    install -D -m 0644 ${UNPACKDIR}/k1os_buzzer.py ${D}${datadir}/moonraker/moonraker/components/k1os_buzzer.py
+    install -D -m 0644 ${UNPACKDIR}/k1os-buzzer-moonraker.conf ${D}${sysconfdir}/k1os/moonraker.d/k1os-buzzer.conf
+    install -D -m 0644 ${UNPACKDIR}/k1os_buzzer.cfg ${D}${datadir}/k1os/buzzer.cfg
 }
 
 FILES:${PN} += "${bindir}/k1os-beep ${datadir}/k1os ${datadir}/moonraker ${sysconfdir}/k1os"

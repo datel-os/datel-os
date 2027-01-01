@@ -26,7 +26,7 @@ SRC_URI = "file://main.zig file://stun.zig file://srtp.zig file://rtp.zig file:/
            https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-${MBEDTLS_PV}/mbedtls-${MBEDTLS_PV}.tar.bz2;name=mbedtls \
            file://k1os-camera.service file://k1os-camera-options file://k1os-camera-device"
 SRC_URI[mbedtls.sha256sum] = "8b54fb9bcf4d5a7078028e0520acddefb7900b3e66fec7f7175bb5b7d85ccdca"
-S = "${WORKDIR}"
+S = "${UNPACKDIR}"
 
 DEPENDS = "zig-native"
 inherit systemd
@@ -49,16 +49,16 @@ do_compile() {
     # the panels' blit a word at a time against the same a byte at a time
     zig cc -target ${BUILD_ARCH}-linux-musl -std=gnu11 -Wall -Wextra -O1 graph_test.c overlay.c -o graph_test
     ./graph_test
-    MBEDTLS=${WORKDIR}/mbedtls-${MBEDTLS_PV} K1OS_STREAM=${S} K1OS_HELIX=${S} sh ${S}/build.sh
+    MBEDTLS=${UNPACKDIR}/mbedtls-${MBEDTLS_PV} K1OS_STREAM=${S} K1OS_HELIX=${S} sh ${S}/build.sh
 }
 
 do_install() {
     install -d ${D}${bindir} ${D}${libexecdir}/k1os ${D}${systemd_system_unitdir}
     install -m 0755 ${S}/build/k1os-camera ${D}${bindir}/k1os-camera
     install -m 0755 ${S}/build/h264-to-mp4 ${D}${bindir}/h264-to-mp4
-    install -m 0755 ${WORKDIR}/k1os-camera-options ${D}${libexecdir}/k1os/camera-options
-    install -m 0755 ${WORKDIR}/k1os-camera-device ${D}${libexecdir}/k1os/camera-device
-    install -m 0644 ${WORKDIR}/k1os-camera.service ${D}${systemd_system_unitdir}/
+    install -m 0755 ${UNPACKDIR}/k1os-camera-options ${D}${libexecdir}/k1os/camera-options
+    install -m 0755 ${UNPACKDIR}/k1os-camera-device ${D}${libexecdir}/k1os/camera-device
+    install -m 0644 ${UNPACKDIR}/k1os-camera.service ${D}${systemd_system_unitdir}/
 }
 
 SYSTEMD_SERVICE:${PN} = "k1os-camera.service"
