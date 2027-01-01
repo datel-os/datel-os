@@ -8,11 +8,15 @@ DEV=/dev/mmcblk0p10
 [ -b "$DEV" ] || exit 0
 /usr/sbin/e2fsck -p "$DEV"
 rc=$?
-case "$rc" in
-    0) echo "k1os-fsck-data: $DEV clean" ;;
-    1) echo "k1os-fsck-data: $DEV repaired" ;;
-    2) echo "k1os-fsck-data: $DEV repaired (reboot recommended)" ;;
-    4) echo "k1os-fsck-data: $DEV has uncorrected errors; run e2fsck manually" >&2 ;;
-    *) echo "k1os-fsck-data: e2fsck exited $rc" >&2 ;;
-esac
+# The exit code is a sum: 1 repaired, 2 reboot needed, 4 errors left,
+# 8 and up e2fsck itself failed.
+if [ "$rc" -eq 0 ]; then
+    echo "k1os-fsck-data: $DEV clean"
+elif [ "$rc" -ge 8 ]; then
+    echo "k1os-fsck-data: e2fsck failed on $DEV (exit code $rc)" >&2
+elif [ $((rc & 4)) -ne 0 ]; then
+    echo "k1os-fsck-data: $DEV has uncorrected errors; run e2fsck manually (exit code $rc)" >&2
+else
+    echo "k1os-fsck-data: $DEV repaired (exit code $rc)"
+fi
 exit 0
