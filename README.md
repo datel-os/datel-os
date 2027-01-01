@@ -14,6 +14,7 @@ Website: **[datel-os.github.io/datel-os](https://datel-os.github.io/datel-os/)**
 - **Camera** as snapshots and low-latency WebRTC video from the hardware encoder, in Mainsail and OrcaSlicer; [timelapse](docs/CAMERA.md) and a [Twitch stream](docs/TWITCH.md) with the print's status in the picture.
 - **Phase correction** of the X and Y motors for smoother walls and quieter motion, measured on the printer with `PHASE_CORRECTION_CALIBRATE`. A port of [klipper-phase-correction](https://github.com/tetsu97/klipper-phase-correction).
 - **Safe updates from the screen.** A new version goes into the other of two system slots and starts as a trial; a power cycle brings the previous one back until you keep it.
+- **A fan that stops pauses the print.** The hotend and the mainboard fan report their [speed](docs/KALICO.md#fan-speed); when one stands still, the nozzle goes off and the screen names it.
 - **Small things:** [beeps](docs/BUZZER.md) when a print finishes or fails, Prometheus metrics on port 9101 (off by default), a hardware watchdog and [logs that survive a crash](docs/DIAGNOSTICS.md).
 
 ## The screen
@@ -64,12 +65,12 @@ You need stock firmware 1.3.x and root access over SSH (Creality's rooting guide
 
 **These steps are for a K1.** For the others follow [INSTALL.md](docs/INSTALL.md): [K1C and K1 SE](docs/INSTALL.md#k1c-and-k1-se), [K1 Max and K1 Max SE](docs/INSTALL.md#k1-max-and-k1-max-se).
 
-1. Download `datel-os-v1.9.0.ota.img` from the [latest release](https://github.com/datel-os/datel-os/releases/latest).
+1. Download `datel-os-v1.10.0.ota.img` from the [latest release](https://github.com/datel-os/datel-os/releases/latest).
 2. Copy it to the printer under the name the stock updater expects, and let the updater write it. Stock stays in the other slot.
 
    ```bash
-   scp datel-os-v1.9.0.ota.img root@<printer-ip>:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.9.0.img
-   ssh root@<printer-ip> /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.9.0.img
+   scp datel-os-v1.10.0.ota.img root@<printer-ip>:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.10.0.img
+   ssh root@<printer-ip> /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.10.0.img
    ```
 
 3. Leave the bed empty, because the first start measures the zero of its load cells. Power the printer off and on.

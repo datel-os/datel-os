@@ -229,6 +229,9 @@ LATER_INCLUDES = (
     ("/usr/share/k1os/diagnostics*.cfg",
      "# Diagnostics macros: DIAG_STATUS and DIAG_MESH, handled by Moonraker's\n"
      "# k1os_diagnostics component; resonance graphs come from `k1os-diag`.\n"),
+    ("/usr/share/k1os/chamber*.cfg",
+     "# Opt-in chamber profiles: CHAMBER_* macros, disabled by default and a\n"
+     "# no-op on open printers; handled by Moonraker's k1os_chamber.\n"),
     ("/usr/share/k1os/safety*.cfg",
      "# Safety supervisor macros: SAFETY_STATUS/ACK/ENABLE/DISABLE and\n"
      "# FAN_STATUS/FAN_HEALTH, handled by Moonraker's k1os_safety component.\n"),
@@ -395,10 +398,133 @@ def add_sensor_debounce(path):
     print("k1os-kalico-config: debounce_delay set for %s" % ", ".join(done))
 
 
+# Hooks added to a k1os_kalico.cfg copied by an older image. They are guarded
+# so a shared configuration on /usr/data still works when the other slot holds
+# an older image without the chamber include/macros.  The stock macro bodies
+# are matched exactly: a macro the user has edited is left alone.
+CHAMBER_HOOK_START = (
+    "  {% if 'gcode_macro _KCHAMBER_START' in printer %}\n"
+    "    _KCHAMBER_START MATERIAL={params.MATERIAL|default('')}\n"
+    "  {% endif %}\n")
+CHAMBER_HOOK_BEFORE = (
+    "  {% if 'gcode_macro _KCHAMBER_BEFORE_PRINT' in printer %}\n"
+    "    _KCHAMBER_BEFORE_PRINT\n"
+    "  {% endif %}\n")
+
+CANONICAL_ROUGH_G28 = "[gcode_macro CX_ROUGH_G28]\ndescription: Start the heaters and home (stock START_PRINT calls this first)\ngcode:\n  {% set p = printer['gcode_macro _K1OS_PARAMS'] %}\n  {% set ext = params.EXTRUDER_TEMP|default(p.default_extruder_temp)|float %}\n  {% set bed = params.BED_TEMP|default(p.default_bed_temp)|float %}\n  SET_GCODE_VARIABLE MACRO=_K1OS_PARAMS VARIABLE=print_ext_temp VALUE={ext}\n  SET_GCODE_VARIABLE MACRO=_K1OS_PARAMS VARIABLE=print_bed_temp VALUE={bed}\n  # LOAD_MATERIAL, QUIT_MATERIAL and PAUSE leave the extruder at e_min_current\n  # (0.27 A of 0.55 A); stock prtouch put it back before probing\n  # (RESTORE_E_CURRENT in probe_ready), without it a print ran on half.\n  {% set e_run = printer.configfile.settings['tmc2209 extruder'].run_current %}\n  SET_TMC_CURRENT STEPPER=extruder CURRENT={e_run} HOLDCURRENT={e_run}\n  M140 S{bed}\n  M104 S{p.g28_ext_temp}\n  G28"
+CANONICAL_DRAW_ONE_LINE = "[gcode_macro CX_PRINT_DRAW_ONE_LINE]\ndescription: Wait for the print temperatures, then purge along the front edge (stock does both here)\ngcode:\n  {% set p = printer['gcode_macro _K1OS_PARAMS'] %}\n  {% set ext = p.print_ext_temp or printer.extruder.target %}\n  {% set bed = p.print_bed_temp or printer.heater_bed.target %}\n  {% if bed > 0 %}\n    M190 S{bed}\n  {% endif %}\n  {% if ext > 0 %}\n    M109 S{ext}\n  {% endif %}\n  SAVE_GCODE_STATE NAME=_k1os_purge\n  G90\n  G1 X5 Y5 Z5 F6000\n  G1 Z0.3 F600\n  G92 E0\n  G1 X100 E15 F1500\n  G1 X105 E16 F1500\n  G92 E0\n  G1 Z2 F600\n  RESTORE_GCODE_STATE NAME=_k1os_purge"
+CANONICAL_START_PRINT = '[gcode_macro START_PRINT]\nvariable_prepare: 0\ngcode:\n  WAIT_TEMP_END\n  CLEAR_PAUSE\n  {% set g28_extruder_temp = printer[\'gcode_macro _K1OS_PARAMS\'].g28_ext_temp %}\n  {% set bed_temp = printer[\'gcode_macro _K1OS_PARAMS\'].default_bed_temp %}\n  {% set extruder_temp = printer[\'gcode_macro _K1OS_PARAMS\'].default_extruder_temp %}\n\n  {% if \'BED_TEMP\' in params|upper and (params.BED_TEMP|float) %}\n    {% set bed_temp = params.BED_TEMP %}\n  {% endif %}\n\n  {% if \'EXTRUDER_TEMP\' in params|upper and (params.EXTRUDER_TEMP|float) %}\n    {% set extruder_temp = params.EXTRUDER_TEMP %}\n  {% endif %}\n\n  {% if printer[\'gcode_macro START_PRINT\'].prepare|int == 0 %}\n    {action_respond_info("not prepare.\\n")}\n    PRINT_PREPARE_CLEAR\n    CX_ROUGH_G28 EXTRUDER_TEMP={extruder_temp} BED_TEMP={bed_temp}\n    CX_NOZZLE_CLEAR\n    ACCURATE_G28\n    CX_PRINT_LEVELING_CALIBRATION\n  {% else %}\n    PRINT_PREPARE_CLEAR\n  {% endif %}\n\n  CX_PRINT_DRAW_ONE_LINE'
+START_PRINT_CALL = "    CX_ROUGH_G28 EXTRUDER_TEMP={extruder_temp} BED_TEMP={bed_temp}"
+START_PRINT_CALL_MATERIAL = (
+    "    CX_ROUGH_G28 EXTRUDER_TEMP={extruder_temp} BED_TEMP={bed_temp} "
+    "MATERIAL={params.MATERIAL|default('')}")
+
+
+def _same_section(lines, canonical):
+    """True only for the exact unmodified stock macro body."""
+    return "".join(lines).rstrip("\r\n") == canonical.rstrip("\r\n")
+
+
+def add_chamber_hooks(path):
+    """Add the guarded chamber hooks to unmodified stock macros in a fragment.
+
+    A section that contains the hook already is skipped.  A macro the user has
+    changed (any difference from the stock body) is left byte-for-byte alone.
+    """
+    if not os.path.exists(path):
+        return
+    text = open(path).read()
+    out = []
+    changed = []
+    for name, lines in sections(text):
+        block = "".join(lines)
+        if name == "gcode_macro CX_ROUGH_G28":
+            if "_KCHAMBER_START" in block:
+                pass
+            elif _same_section(lines, CANONICAL_ROUGH_G28):
+                for i, line in enumerate(lines):
+                    if line.strip().startswith("M104 S{p.g28_ext_temp}"):
+                        lines = (lines[:i + 1] + CHAMBER_HOOK_START.splitlines(True)
+                                 + lines[i + 1:])
+                        changed.append("start")
+                        break
+            else:
+                print("k1os-kalico-config: CX_ROUGH_G28 modified by user; chamber hook not added")
+        elif name == "gcode_macro CX_PRINT_DRAW_ONE_LINE":
+            if "_KCHAMBER_BEFORE_PRINT" in block:
+                pass
+            elif _same_section(lines, CANONICAL_DRAW_ONE_LINE):
+                for i, line in enumerate(lines):
+                    if line.strip().startswith("SAVE_GCODE_STATE NAME=_k1os_purge"):
+                        lines = lines[:i] + CHAMBER_HOOK_BEFORE.splitlines(True) + lines[i:]
+                        changed.append("soak")
+                        break
+            else:
+                print("k1os-kalico-config: CX_PRINT_DRAW_ONE_LINE modified by user; chamber hook not added")
+        out.extend(lines)
+    if not changed:
+        return
+    new = "".join(out)
+    if not new.endswith("\n"):
+        new += "\n"
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(new)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    print("k1os-kalico-config: updated chamber hooks (%s) in %s"
+          % (", ".join(changed), path))
+
+
+def add_start_print_material(path):
+    """Pass START_PRINT MATERIAL=<filament> through to CX_ROUGH_G28.
+
+    Only the exact stock START_PRINT macro is edited; a user-modified macro is
+    left alone.  Adding MATERIAL= to the slicer's START_PRINT call then selects
+    the matching chamber profile at print start.
+    """
+    if not os.path.exists(path):
+        return
+    text = open(path).read()
+    out = []
+    changed = False
+    for name, lines in sections(text):
+        if name == "gcode_macro START_PRINT":
+            block = "".join(lines)
+            if "CX_ROUGH_G28 EXTRUDER_TEMP={extruder_temp} BED_TEMP={bed_temp} MATERIAL=" in block:
+                pass
+            elif _same_section(lines, CANONICAL_START_PRINT):
+                for i, line in enumerate(lines):
+                    if line.rstrip("\r\n") == START_PRINT_CALL:
+                        ending = line[len(line.rstrip("\r\n")):]
+                        lines = (lines[:i] + [START_PRINT_CALL_MATERIAL + ending]
+                                 + lines[i + 1:])
+                        changed = True
+                        break
+            else:
+                print("k1os-kalico-config: START_PRINT modified by user; MATERIAL pass-through not added")
+        out.extend(lines)
+    if not changed:
+        return
+    new = "".join(out)
+    if not new.endswith("\n"):
+        new += "\n"
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(new)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    print("k1os-kalico-config: START_PRINT now passes MATERIAL to CX_ROUGH_G28")
+
+
 def main():
     if os.path.exists(MARK):
         split_tare(os.path.join(CFG, "printer.cfg"))
         add_later_includes(os.path.join(CFG, "k1os_kalico.cfg"))
+        add_chamber_hooks(os.path.join(CFG, "k1os_kalico.cfg"))
+        add_start_print_material(os.path.join(CFG, "gcode_macro.cfg"))
         add_extruder_run_current(os.path.join(CFG, "k1os_kalico.cfg"))
         add_override_includes(os.path.join(CFG, "printer.cfg"))
         add_sensor_debounce(os.path.join(CFG, "printer.cfg"))
@@ -433,6 +559,8 @@ def main():
         if f.endswith(".cfg") and f not in ("printer.cfg", "k1os_kalico.cfg") and not f.startswith("printer-"):
             drop_sections_in(os.path.join(CFG, f))
             sub_file(os.path.join(CFG, f), [(r"printer\.custom_macro\.", "printer['gcode_macro _K1OS_PARAMS'].")])
+    add_chamber_hooks(os.path.join(CFG, "k1os_kalico.cfg"))
+    add_start_print_material(os.path.join(CFG, "gcode_macro.cfg"))
     add_override_includes(os.path.join(CFG, "printer.cfg"))
     add_sensor_debounce(os.path.join(CFG, "printer.cfg"))
     if "reference_tare_counts" not in open(os.path.join(CFG, "printer.cfg")).read():

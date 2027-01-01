@@ -173,3 +173,24 @@ What ran before this release, on 31 December 2026:
 * The converter alone on all eleven stock configurations of these printers.
 
 **The simulation says nothing about how a K1 Max's load cells answer,** so the first homing there is a test: see [INSTALL.md](INSTALL.md#k1-max-and-k1-max-se).
+
+## 1.10.0
+
+Version 1.10.0 is 1.9.0 with Linux 7.3.11, a watch over two fans, and work from peva3's [K1C-Next-Gen](https://github.com/peva3/K1C-Next-Gen), which now arrives as pull requests here.
+* **A fan that stops pauses the print.** The hotend fan and the mainboard fan report their speed. Below 1,000 rpm for about 7 s the print pauses, the nozzle goes off, a dialog names the fan and the buzzer sounds; see [KALICO.md](KALICO.md#fan-speed).
+* **Diagnostics** (peva3): `DIAG_STATUS` in the console, or `k1os-diag` over SSH, sums up temperatures, MCUs, motor drivers, input shaper and bed mesh.
+* **The data partition is checked** before it is mounted (peva3). It has no journal, so a power cut can leave it damaged.
+* **The main MCU's shutdown after a warm restart** from stock is cleared by itself (peva3).
+* **Network** (peva3): names are resolved through systemd's stub resolver, and connections skip address families the printer does not have.
+* **For the K1C** (peva3): a profile for Cura, not yet printed on Datel OS, and notes on what the CFS would need. It is not supported.
+
+A printer that already runs Datel OS gets the fan watch by itself, unless the fans in its `printer.cfg` were changed.
+
+**The configuration is shared by both slots.** After a start of 1.10.0, an older Datel OS in the other slot still works, but its Moonraker warns about an unknown section `[k1os_diagnostics]`.
+
+What ran before this release, on 1 January 2027, on the K1, with an image of the same sources under the number 1.9.0:
+* A print of about 16 minutes, complete, with no invalid byte from any MCU. During it the limit for the mainboard fan was raised above its real speed, so that it counted as stopped: the print paused after 5.8 s, the nozzle went off, the dialog named the fan, and `RESUME` went on with the print. No fan was really stopped, and the hotend fan's turn was only simulated.
+* `DIAG_STATUS`, the name resolution and the check of the data partition.
+* The fan watch also against simulated MCUs with the configurations of the K1, K1C and K1 Max.
+
+**Nothing of this has run on a K1C, K1 SE, K1 Max or K1 Max SE with Datel OS.**

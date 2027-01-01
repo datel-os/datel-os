@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "default": "PLA",
+  "aliases": {
+    "NYLON": "PA",
+    "PLA+": "PLA",
+    "PC-BLEND": "PC"
+  },
+  "profiles": {
+    "PLA": {
+      "label": "PLA",
+      "chamber_target_c": 30,
+      "chamber_min_c": 0,
+      "chamber_max_c": 40,
+      "soak_target_c": 0,
+      "soak_timeout_min": 0,
+      "fan_policy": "exhaust",
+      "fan_target_c": 30,
+      "bed_temp_range_c": [50, 60],
+      "nozzle_temp_range_c": [190, 220],
+      "notes": "No chamber soak. Exhaust fan target 30 C keeps the chamber cool to protect PLA from heat creep and softening; the stock target is 35 C. The fan runs when the chamber is above the target. Keep the door closed only for draughts, not for heat."
+    },
+    "PETG": {
+      "label": "PETG",
+      "chamber_target_c": 30,
+      "chamber_min_c": 0,
+      "chamber_max_c": 42,
+      "soak_target_c": 0,
+      "soak_timeout_min": 0,
+      "fan_policy": "exhaust",
+      "fan_target_c": 30,
+      "bed_temp_range_c": [70, 85],
+      "nozzle_temp_range_c": [220, 260],
+      "notes": "No chamber soak. Exhaust fan target 30 C keeps the chamber cool and removes fumes; PETG is less prone to heat creep than PLA but still prints best in a cool chamber. Dry the filament if it strings."
+    },
+    "TPU": {
+      "label": "TPU",
+      "chamber_target_c": 28,
+      "chamber_min_c": 0,
+      "chamber_max_c": 38,
+      "soak_target_c": 0,
+      "soak_timeout_min": 0,
+      "fan_policy": "exhaust",
+      "fan_target_c": 28,
+      "bed_temp_range_c": [30, 50],
+      "nozzle_temp_range_c": [200, 240],
+      "notes": "No chamber soak. Keep the chamber cool (exhaust target 28 C) and print slowly; flexible filament needs low tension and low speed. A hot chamber softens the filament and worsens stringing and feed problems."
+    },
+    "ABS": {
+      "label": "ABS",
+      "chamber_target_c": 45,
+      "chamber_min_c": 40,
+      "chamber_max_c": 55,
+      "soak_target_c": 40,
+      "soak_timeout_min": 10,
+      "fan_policy": "hold",
+      "fan_target_c": 48,
+      "bed_temp_range_c": [95, 105],
+      "nozzle_temp_range_c": [240, 270],
+      "notes": "Hold heat: the chamber fan stays off below 48 C and only exhausts above it (the stock 35 C target would vent the warm air away). Passive K1C chamber is realistically 40-50 C after 10-20 min at bed 100 C; a 60 C or warmer active chamber is not possible on an unmodified K1C. Heat soak waits up to 10 min for 40 C, then starts anyway. Keep the door closed and away from draughts."
+    },
+    "ASA": {
+      "label": "ASA",
+      "chamber_target_c": 45,
+      "chamber_min_c": 40,
+      "chamber_max_c": 55,
+      "soak_target_c": 40,
+      "soak_timeout_min": 10,
+      "fan_policy": "hold",
+      "fan_target_c": 48,
+      "bed_temp_range_c": [95, 105],
+      "nozzle_temp_range_c": [240, 270],
+      "notes": "Hold heat like ABS: fan off below 48 C, exhaust above. ASA wants a warm, draught-free chamber (ideally 50-60 C) for layer strength and warp control; the passive K1C realistically reaches 40-50 C at bed 100 C. Heat soak waits up to 10 min for 40 C, then starts anyway. ASA also resists UV and weather."
+    },
+    "PA": {
+      "label": "PA / Nylon",
+      "chamber_target_c": 45,
+      "chamber_min_c": 40,
+      "chamber_max_c": 55,
+      "soak_target_c": 40,
+      "soak_timeout_min": 12,
+      "fan_policy": "hold",
+      "fan_target_c": 50,
+      "bed_temp_range_c": [80, 100],
+      "nozzle_temp_range_c": [250, 280],
+      "notes": "Hold heat: fan off below 50 C, exhaust above. Nylon wants 50-70 C or more for best interlayer strength; the passive K1C realistically reaches 40-50 C, so expect more warp on large parts. Dry nylon thoroughly before printing (for example 4-8 h at 70-80 C) and keep it dry while printing. Heat soak waits up to 12 min for 40 C, then starts anyway."
+    },
+    "PC": {
+      "label": "PC / PC blend",
+      "chamber_target_c": 50,
+      "chamber_min_c": 45,
+      "chamber_max_c": 58,
+      "soak_target_c": 45,
+      "soak_timeout_min": 15,
+      "fan_policy": "hold",
+      "fan_target_c": 52,
+      "bed_temp_range_c": [100, 110],
+      "nozzle_temp_range_c": [270, 300],
+      "notes": "Hold heat: fan off below 52 C, exhaust above. Polycarbonate wants an 80-120 C chamber for full strength, which a passively heated K1C cannot reach; 45-55 C after a long soak is realistic, so expect lower layer strength and warping on large parts (PC blends are more forgiving). Bed 100 C is the K1C rating; 110 C needs the bed max_temp raised above stock, and 110 C is the profile's upper recommendation. Nozzle 270-300 C (K1C maximum is 300 C). Heat soak waits up to 15 min for 45 C, then starts anyway."
+    }
+  }
+}
