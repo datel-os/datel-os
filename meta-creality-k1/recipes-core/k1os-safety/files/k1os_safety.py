@@ -44,7 +44,7 @@ TACH_UNAVAILABLE_REASON = (
 TUNABLES: Dict[str, Dict[str, Any]] = {
     "enabled": {"kind": "bool", "default": True},
     "critical_action": {
-        "kind": "choice", "default": "heaters_off",
+        "kind": "choice", "default": "none",
         "choices": ("none", "heaters_off", "emergency_stop"),
     },
     "dry_run": {"kind": "bool", "default": False},
@@ -433,7 +433,8 @@ class SafetyEngine:
 
     def _reset_runtime(self) -> None:
         self._overshoot: Dict[str, Dict[str, Optional[float]]] = {
-            h: {"warn_since": None, "crit_since": None, "low_temp0": None}
+            h: {"warn_since": None, "crit_since": None, "low_temp0": None,
+                "prev_temp": None}
             for h in HEATERS
         }
         self._stuck: Dict[str, Dict[str, Optional[float]]] = {
@@ -722,6 +723,7 @@ class SafetyEngine:
         self._overshoot[name]["warn_since"] = None
         self._overshoot[name]["crit_since"] = None
         self._overshoot[name]["low_temp0"] = None
+        self._overshoot[name]["prev_temp"] = None
 
     def _reset_stuck(self, name: str) -> None:
         self._stuck[name]["since"] = None
@@ -743,18 +745,23 @@ class SafetyEngine:
         hyst = s["overshoot_hyst"]
         hold = s["overshoot_seconds"]
         st = self._overshoot[name]
+        prev_temp = st.get("prev_temp")
+        st["prev_temp"] = temp
         active = self._active_level(alert_id)
         # A hot nozzle whose target was deliberately lowered while the heater
         # is off (START_PRINT: 225 C -> 140 C for probing) is cooling down,
-        # not overshooting.  Only alarm on low power if the temperature is
-        # still rising; a heater stuck on with power commanded off keeps
-        # climbing past the initial temperature and is still caught.
+        # not overshooting.  Only alarm on low power while the temperature is
+        # still rising: residual heat can carry it a little past the old
+        # reading before it turns down, so a falling sample resets the hold
+        # timers.  A heater stuck on with power commanded off keeps climbing
+        # and is still caught.
         if power is not None and power <= s["overshoot_min_power"]:
             low_temp0 = st.get("low_temp0")
             if low_temp0 is None or temp < low_temp0:
                 st["low_temp0"] = temp
                 low_temp0 = temp
-            if temp - float(low_temp0) < s["overshoot_min_rise"]:
+            cooled = prev_temp is not None and temp <= prev_temp
+            if cooled or temp - float(low_temp0) < s["overshoot_min_rise"]:
                 if active is not None:
                     self._reset_overshoot(name)
                     self._clear(alert_id, now,
@@ -763,6 +770,7 @@ class SafetyEngine:
                 else:
                     st["warn_since"] = None
                     st["crit_since"] = None
+                st["prev_temp"] = temp
                 return
         else:
             st["low_temp0"] = None

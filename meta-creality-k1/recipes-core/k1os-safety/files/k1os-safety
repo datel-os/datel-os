@@ -26,7 +26,7 @@ DEFAULT_ENV = "/usr/data/k1os/safety.env"
 TUNABLES: Dict[str, Dict[str, Any]] = {
     "enabled": {"kind": "bool", "default": True},
     "critical_action": {
-        "kind": "choice", "default": "heaters_off",
+        "kind": "choice", "default": "none",
         "choices": ("none", "heaters_off", "emergency_stop"),
     },
     "dry_run": {"kind": "bool", "default": False},

@@ -2,8 +2,7 @@ SUMMARY = "Datel OS safety supervisor (Moonraker component, CLI, macros) and fan
 DESCRIPTION = "Out-of-box safety supervisor for Datel OS: watches chamber and MCU \
 temperature, heater overshoot/stuck conditions, sensor health, Klipper \
 availability and MCU serial statistics through Moonraker, logs to the journal \
-and /usr/data/k1os/log/safety.log, warns with the buzzer and console, and on a \
-sustained critical condition runs TURN_OFF_HEATERS once per episode by default. \
+and /usr/data/k1os/log/safety.log, warns with the buzzer and console; critical actions (none by default) are opt-in. \
 Also provides FAN_STATUS/FAN_HEALTH showing commanded fan outputs, with no fake \
 RPM (tachometer feedback is unavailable in zklippy). Tests run on the build host."
 LICENSE = "MIT"
@@ -30,7 +29,6 @@ do_install() {
     install -D -m 0644 ${WORKDIR}/k1os-safety-moonraker.conf ${D}${sysconfdir}/k1os/moonraker.d/k1os-safety.conf
     install -D -m 0644 ${WORKDIR}/k1os_safety.cfg ${D}${datadir}/k1os/safety.cfg
     install -D -m 0644 ${THISDIR}/README.md ${D}${datadir}/doc/k1os-safety/README.md
-    install -D -m 0644 ${THISDIR}/../../../docs/FAN-FEEDBACK.md ${D}${datadir}/doc/k1os-safety/FAN-FEEDBACK.md
 }
 
 FILES:${PN} += "${bindir}/k1os-safety ${datadir}/k1os ${datadir}/moonraker ${datadir}/doc ${sysconfdir}/k1os"

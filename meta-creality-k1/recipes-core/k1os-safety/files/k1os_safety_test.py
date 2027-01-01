@@ -105,6 +105,10 @@ def snap(**kw: Any) -> Dict[str, Any]:
 
 def make_engine(**overrides: Any) -> Any:
     settings = mod.defaults()
+    # Most engine tests exercise the opt-in actions explicitly; the shipped
+    # default (critical_action: none) is checked separately below.
+    settings.setdefault("critical_action", "heaters_off")
+    settings["critical_action"] = overrides.get("critical_action", "heaters_off")
     settings.update(overrides)
     return mod.SafetyEngine(settings)
 
@@ -235,6 +239,15 @@ def test_engine_overshoot_cooldown() -> None:
         e = eng2.evaluate(t, snap(ext=(225.0, 140.0, 0.0)))
         check(f"low-power flat t={t}: no alert", e, [])
     check("low-power flat: no action", eng2.action_taken, False)
+    # Lowering the target while residual heat still pushes the nozzle up for
+    # a moment, then turns down: no critical alert when the reading falls.
+    eng4 = make_engine()
+    for t, temp in ((0.0, 220.0), (1.0, 220.6), (2.0, 221.2), (3.0, 221.6),
+                    (4.0, 221.5), (5.0, 221.0), (6.0, 220.0), (7.0, 218.0)):
+        e = eng4.evaluate(t, snap(ext=(temp, 140.0, 0.0)))
+        check(f"cool-down peak t={t}: no overshoot event", e, [])
+    check("cool-down peak: no action", eng4.action_taken, False)
+    check("cool-down peak: no alert", list(eng4.alerts), [])
     # A stuck MOSFET with power commanded off keeps rising: catch it after the
     # normal overshoot hold time.
     eng3 = make_engine()
@@ -324,7 +337,16 @@ def test_engine_rate_limit_and_ack() -> None:
 
 
 def test_engine_actions() -> None:
-    # heaters_off default, one action per episode, cooldown on re-trigger.
+    # Shipped default is warnings only; actions are opt-in.
+    check("action default: critical_action is none",
+          mod.defaults()["critical_action"], "none")
+    eng_default = mod.SafetyEngine(mod.defaults())
+    e_default = eng_default.evaluate(0.0, snap(chamber=71.0))
+    check("action default: critical raises alert but takes no action",
+          types(e_default), ["raised"])
+    check("action default: latch tracks critical episode",
+          eng_default.action_taken, True)
+    # Opt-in heaters_off: one action per episode, cooldown on re-trigger.
     eng = make_engine()
     e = eng.evaluate(0.0, snap(chamber=71.0))
     check("action: raised + action once", types(e), ["raised", "action"])
@@ -534,7 +556,7 @@ def test_config_helpers() -> None:
     try:
         base = mod.defaults()
         check("defaults: enabled on", base["enabled"], True)
-        check("defaults: critical_action", base["critical_action"], "heaters_off")
+        check("defaults: critical_action", base["critical_action"], "none")
         check("defaults: chamber thresholds", (base["chamber_warn"], base["chamber_crit"]), (60.0, 70.0))
         check("defaults: mcu thresholds", (base["mcu_warn"], base["mcu_crit"]), (75.0, 85.0))
         check("CLI defaults match component",
@@ -729,7 +751,8 @@ class FakeConfig:
 
 
 def make_component(tmp: str, name: str = "c", values: Optional[Dict[str, Any]] = None,
-                   klippy: Optional[FakeKlippy] = None, env_text: Optional[str] = None
+                   klippy: Optional[FakeKlippy] = None, env_text: Optional[str] = None,
+                   default_action: bool = True
                    ) -> Any:
     klippy = klippy or FakeKlippy()
     server = FakeServer(klippy)
@@ -740,6 +763,8 @@ def make_component(tmp: str, name: str = "c", values: Optional[Dict[str, Any]] =
         "log_file": os.path.join(tmp, name + ".log"),
         "beep_cmd": os.path.join(tmp, "no-such-beep"),
     }
+    if default_action:
+        vals["critical_action"] = "heaters_off"
     if values:
         vals.update(values)
     if env_text is not None:
@@ -910,9 +935,10 @@ async def test_component_critical_and_actions() -> None:
         check_true("dry_run: log mentions would run",
                    "would run heaters_off" in open(comp2.log_file, encoding="utf-8").read())
 
-        # critical_action none: no action and no gcode.
-        comp3 = make_component(tmp, "none", values={"critical_action": "none"})
+        # shipped default critical_action none: warning/alert only, no action.
+        comp3 = make_component(tmp, "none", default_action=False)
         kl3 = comp3._test_klippy
+        check("default component: critical_action none", comp3.settings["critical_action"], "none")
         no_sound(comp3)
         await comp3._on_klippy_ready()
         kl3.status["temperature_sensor chamber_temp"]["temperature"] = 71.0
@@ -1317,7 +1343,7 @@ def test_cli_offline() -> None:
         check("cli config rc", rc, 0)
         check_true("cli config lists defaults",
                    "enabled=true" in out and "chamber_warn=60" in out and
-                   "critical_action=heaters_off" in out, out)
+                   "critical_action=none" in out, out)
         # set persists
         rc, out, err = run_cli(["set", "chamber_warn", "55"], url=offline, env_file=envp)
         check("cli set rc", rc, 0)
