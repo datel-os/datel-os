@@ -219,5 +219,6 @@ What ran before this release, on 1 January 2027, on the K1, with an image of the
 * A print of about 17 minutes, complete, without a stall and without an invalid byte from any MCU. During it the mainboard fan was made to count as stopped: the print paused after 4.8 s, the nozzle went off, and `RESUME` went on with it. On the camera the part is whole and flat; one thin string of filament leads from it to where the head parked.
 * The screen during the print, the camera, the timelapse, Mainsail, and the supervisor, which had nothing to warn about.
 * The start showed one failed unit, systemd-networkd's persistent storage, which ran before its directory was there. The network was not affected. The fix is in this release and was not in that image.
+* A build of 2.0.0 itself then ran the same print without an interruption: complete, no stall, no invalid byte, no failed unit, and the part whole and flat. That build differs from the released one in the build machine and in two repairs of the emulator (QEMU) that the build uses; nothing of QEMU is in the image.
 
 **Nothing of this has run on a K1C, K1 SE, K1 Max or K1 Max SE with Datel OS.**

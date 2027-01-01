@@ -1,0 +1,29 @@
+From: Datel OS
+Subject: [PATCH] linux-user/mmap: keep the old mapping when mremap fails
+
+target_mremap() with MREMAP_MAYMOVE gave the old range back to the
+reservation even when the host's mremap() had failed. The guest was told of
+the failure, went on with its old block, and crashed on it. The MREMAP_FIXED
+case has the check.
+
+On a host with pages larger than the guest's the failure is a common one
+(EFAULT): the last host page of a block is often a mapping of its own.
+realloc() copes by copying, as long as the old block is there.
+
+  udevadm hwdb --update: Segmentation fault
+
+https://gitlab.com/qemu-project/qemu/-/issues/3410
+
+Upstream-Status: Pending
+---
+--- a/linux-user/mmap.c	2027-01-02 00:11:08
++++ b/linux-user/mmap.c	2027-01-02 00:11:08
+@@ -1157,7 +1157,7 @@
+             host_addr = mremap(g2h_untagged(old_addr), old_size, new_size,
+                                flags | MREMAP_FIXED,
+                                g2h_untagged(mmap_start));
+-            if (reserved_va) {
++            if (reserved_va && host_addr != MAP_FAILED) {
+                 mmap_reserve_or_unmap(old_addr, old_size);
+             }
+         }
