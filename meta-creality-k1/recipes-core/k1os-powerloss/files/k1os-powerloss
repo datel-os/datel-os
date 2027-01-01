@@ -1,0 +1,351 @@
+#!/usr/bin/env python3
+"""k1os-powerloss: inspect and control Datel OS power-loss checkpoints.
+
+status reads /usr/data/k1os/powerloss/checkpoint.json directly (works without
+Moonraker); resume/discard/enable/disable/checkpoint talk to Moonraker's
+k1os_powerloss component over HTTP on localhost.
+
+MIT License, part of Datel OS.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+from typing import Any, Dict, List, Optional, Tuple
+
+DEFAULT_CHECKPOINT_DIR = "/usr/data/k1os/powerloss"
+DEFAULT_URL = "http://127.0.0.1:7125"
+CHECKPOINT_FILE = "checkpoint.json"
+RESUME_META_FILE = "resume_meta.json"
+
+
+class CliError(Exception):
+    pass
+
+
+def _age_text(seconds: Any) -> str:
+    try:
+        value = float(seconds)
+    except (TypeError, ValueError):
+        return ""
+    if value < 0:
+        return ""
+    if value < 90:
+        return f"{int(value)}s"
+    if value < 5400:
+        return f"{int(value // 60)}m"
+    if value < 172800:
+        return f"{value / 3600:.1f}h"
+    return f"{value / 86400:.1f}d"
+
+
+def _utc_text(timestamp: Any) -> str:
+    try:
+        return time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(float(timestamp)))
+    except (TypeError, ValueError, OverflowError, OSError):
+        return "?"
+
+
+def _num(value: Any, decimals: int = 1) -> str:
+    try:
+        return f"{float(value):.{decimals}f}"
+    except (TypeError, ValueError):
+        return "?"
+
+
+def read_checkpoint(path: str) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    try:
+        with open(path, "rb") as handle:
+            raw = handle.read(512 * 1024)
+    except FileNotFoundError:
+        return None, None
+    except OSError as exc:
+        return None, str(exc)
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        return None, f"not valid JSON ({exc})"
+    if not isinstance(data, dict):
+        return None, "not a JSON object"
+    if data.get("schema") != 1:
+        return None, f"unsupported schema {data.get('schema')!r}"
+    if not isinstance(data.get("complete"), bool) or not isinstance(data.get("filename"), str):
+        return None, "missing required fields"
+    return data, None
+
+
+def _layer_text(data: Dict[str, Any]) -> str:
+    current = data.get("current_layer")
+    total = data.get("total_layer")
+    if current is not None and total:
+        return f"layer {current}/{total}"
+    if current is not None:
+        return f"layer {current}"
+    return "layer unknown"
+
+
+def describe_checkpoint(data: Dict[str, Any], path: Optional[str] = None) -> str:
+    lines: List[str] = []
+    age = None
+    updated = data.get("updated_at")
+    if isinstance(updated, (int, float)) and updated > 0:
+        age = max(0.0, time.time() - float(updated))
+    if data.get("complete"):
+        lines.append(f"Power-loss checkpoint: finished ({data.get('completion') or 'done'}), nothing to resume")
+        lines.append(f"  file:    {data.get('filename')}")
+        if updated:
+            lines.append(f"  saved:   {_utc_text(updated)}")
+        return "\n".join(lines)
+    progress = data.get("progress")
+    pct = f"{float(progress) * 100.0:.0f}%" if isinstance(progress, (int, float)) else "?"
+    lines.append("Power-loss checkpoint: INCOMPLETE print (resume available)")
+    if path:
+        lines.append(f"  file:    {path}")
+    state = data.get("state") or "?"
+    lines.append(f"  print:   {data.get('filename')} ({state}, {_layer_text(data)}, {pct})")
+    size = data.get("file_size")
+    pos = data.get("file_position")
+    if isinstance(size, (int, float)) and size > 0:
+        lines.append(f"  saved at: byte {int(pos or 0)} of {int(size)}"
+                     + (f", {float(pos or 0) / float(size) * 100.0:.1f}%" if pos is not None else ""))
+    elif pos is not None:
+        lines.append(f"  saved at: byte {int(pos)}")
+    if updated:
+        saved = _utc_text(updated)
+        if age is not None:
+            saved += f" ({_age_text(age)} ago)"
+        lines.append(f"  saved:   {saved}")
+    ex = data.get("extruder") if isinstance(data.get("extruder"), dict) else {}
+    bed = data.get("heater_bed") if isinstance(data.get("heater_bed"), dict) else {}
+    if ex or bed:
+        lines.append(f"  temps:   hotend {_num(ex.get('temperature'))} C (target {_num(ex.get('target'))} C), "
+                     f"bed {_num(bed.get('temperature'))} C (target {_num(bed.get('target'))} C)")
+    pos_dict = data.get("position")
+    if isinstance(pos_dict, dict) and "x" in pos_dict and "y" in pos_dict:
+        lines.append(f"  nozzle:  X {_num(pos_dict.get('x'), 2)} Y {_num(pos_dict.get('y'), 2)} "
+                     f"Z {_num(pos_dict.get('z'), 2)}")
+    if data.get("source") == "resume" or data.get("resume_count"):
+        lines.append(f"  resumed: {int(data.get('resume_count') or 0)} time(s) before")
+    lines.append("  actions: k1os-powerloss resume   (or G-code POWERLOSS_RESUME)")
+    lines.append("           k1os-powerloss discard  (or G-code POWERLOSS_DISCARD)")
+    return "\n".join(lines)
+
+
+def describe_live(st: Dict[str, Any]) -> str:
+    lines: List[str] = []
+    enabled = "on" if st.get("enabled") else "off"
+    lines.append(f"k1os_powerloss: checkpointing {enabled}, auto_resume "
+                 f"{'on' if st.get('auto_resume') else 'off'}, interval {st.get('checkpoint_interval')}s")
+    lines.append(f"  printer:  state {st.get('printer_state') or '?'}"
+                 + (f", file {st.get('printer_filename')}" if st.get("printer_filename") else "")
+                 + f", klippy_ready {bool(st.get('klippy_ready'))}")
+    lines.append(f"  dirs:     checkpoints {st.get('checkpoint_dir')}, gcodes {st.get('gcodes_dir')}")
+    cp = st.get("checkpoint")
+    if not isinstance(cp, dict):
+        lines.append("  saved:    none")
+    elif cp.get("complete"):
+        lines.append(f"  saved:    finished print {cp.get('filename')} ({cp.get('completion') or 'done'}), nothing to resume")
+    else:
+        progress = cp.get("progress")
+        pct = f"{float(progress) * 100.0:.0f}%" if isinstance(progress, (int, float)) else "?"
+        detail = f"{_layer_text(cp)}, {pct}"
+        age = _age_text(cp.get("age_seconds"))
+        if age:
+            detail += f", saved {age} ago"
+        lines.append(f"  saved:    INCOMPLETE {cp.get('filename')} ({detail})")
+        if cp.get("original_exists") is False:
+            lines.append("            original G-code file is missing; discard the checkpoint")
+        elif not st.get("printing"):
+            lines.append("  next:     k1os-powerloss resume | discard")
+    if st.get("resume_file"):
+        lines.append(f"  resume:   {st.get('resume_file')}")
+    if st.get("last_error"):
+        lines.append(f"  error:    {st.get('last_error')}")
+    return "\n".join(lines)
+
+
+def http_json(method: str, base_url: str, path: str, payload: Optional[Dict[str, Any]] = None,
+              api_key: str = "", timeout: float = 30.0) -> Any:
+    url = base_url.rstrip("/") + path
+    data = None
+    if method != "GET":
+        data = json.dumps(payload if payload is not None else {}).encode("utf-8")
+    request = urllib.request.Request(url, data=data, method=method)
+    request.add_header("Accept", "application/json")
+    if data is not None:
+        request.add_header("Content-Type", "application/json")
+    if api_key:
+        request.add_header("X-Api-Key", api_key)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            body = response.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", "replace")
+        message = body.strip() or str(exc)
+        try:
+            parsed = json.loads(body)
+            if isinstance(parsed, dict) and isinstance(parsed.get("error"), dict):
+                message = parsed["error"].get("message") or message
+        except ValueError:
+            pass
+        raise CliError(f"Moonraker returned HTTP {exc.code}: {message}")
+    except urllib.error.URLError as exc:
+        raise CliError(f"cannot reach Moonraker at {base_url}: {exc.reason}")
+    except OSError as exc:
+        raise CliError(f"cannot reach Moonraker at {base_url}: {exc}")
+    try:
+        parsed = json.loads(body) if body.strip() else {}
+    except ValueError:
+        raise CliError("Moonraker returned a non-JSON response")
+    if isinstance(parsed, dict) and "result" in parsed:
+        return parsed["result"]
+    return parsed
+
+
+def discard_offline(checkpoint_dir: str) -> int:
+    removed = []
+    errors = []
+    # A pending/generated resume file lives in the G-code directory. With the
+    # default layout (<data>/powerloss and <data>/printer_data/gcodes) remove it
+    # too, so no orphaned resume file stays in Mainsail's file list.
+    resume_file = None
+    try:
+        with open(os.path.join(checkpoint_dir, RESUME_META_FILE), "rb") as handle:
+            meta = json.loads(handle.read(64 * 1024).decode("utf-8"))
+        if isinstance(meta, dict):
+            name = meta.get("resume_filename")
+            if (isinstance(name, str) and name.startswith("k1os_powerloss_resume_")
+                    and name.endswith(".gcode") and "/" not in name and "\\" not in name
+                    and ".." not in name):
+                gcodes_dir = os.path.join(os.path.dirname(os.path.abspath(checkpoint_dir)),
+                                          "printer_data", "gcodes")
+                candidate = os.path.join(gcodes_dir, name)
+                if os.path.isfile(candidate):
+                    resume_file = (name, candidate)
+    except (OSError, ValueError):
+        pass
+    if resume_file is not None:
+        try:
+            os.unlink(resume_file[1])
+            removed.append(resume_file[0])
+        except OSError as exc:
+            errors.append(f"{resume_file[0]}: {exc}")
+    for name in (CHECKPOINT_FILE, RESUME_META_FILE):
+        path = os.path.join(checkpoint_dir, name)
+        try:
+            os.unlink(path)
+            removed.append(name)
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            errors.append(f"{name}: {exc}")
+    for error in errors:
+        print(f"k1os-powerloss: {error}", file=sys.stderr)
+    if errors:
+        return 1
+    if removed:
+        print("discarded: removed " + ", ".join(removed))
+    else:
+        print("no power-loss checkpoint to discard")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="k1os-powerloss",
+        description="Inspect and control Datel OS power-loss checkpoints and resume.")
+    parser.add_argument("--url", default=os.environ.get("K1OS_MOONRAKER_URL", DEFAULT_URL),
+                        help=f"Moonraker base URL (default {DEFAULT_URL})")
+    parser.add_argument("--api-key", default=os.environ.get("K1OS_API_KEY", ""),
+                        help="Moonraker API key, if the client is not trusted")
+    parser.add_argument("--checkpoint-dir",
+                        default=os.environ.get("K1OS_POWERLOSS_DIR", DEFAULT_CHECKPOINT_DIR),
+                        help=f"checkpoint directory (default {DEFAULT_CHECKPOINT_DIR})")
+    sub = parser.add_subparsers(dest="command", metavar="COMMAND")
+    status = sub.add_parser("status", help="show the saved checkpoint (reads checkpoint.json)")
+    status.add_argument("--json", action="store_true", help="print the checkpoint as JSON")
+    status.add_argument("--live", action="store_true", help="ask the running Moonraker component")
+    sub.add_parser("resume", help="build the resume G-code and start it (printer must be idle)")
+    discard = sub.add_parser("discard", help="delete the saved checkpoint")
+    discard.add_argument("--offline", action="store_true",
+                         help="remove the checkpoint files directly (Moonraker not running)")
+    sub.add_parser("enable", help="enable checkpointing until Moonraker restarts")
+    sub.add_parser("disable", help="disable checkpointing until Moonraker restarts")
+    sub.add_parser("checkpoint", help="save a checkpoint of the running print now")
+    return parser
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    command = args.command or "status"
+    try:
+        if command == "status":
+            if args.live:
+                result = http_json("GET", args.url, "/server/k1os/powerloss", api_key=args.api_key)
+                if args.json:
+                    print(json.dumps(result, indent=2, sort_keys=True))
+                else:
+                    print(describe_live(result))
+                return 0
+            path = os.path.join(args.checkpoint_dir, CHECKPOINT_FILE)
+            data, error = read_checkpoint(path)
+            if error:
+                print(f"k1os-powerloss: {path}: {error}", file=sys.stderr)
+                return 1
+            if data is None:
+                if args.json:
+                    print(json.dumps({"checkpoint": None}))
+                else:
+                    print(f"No power-loss checkpoint in {args.checkpoint_dir}")
+                return 0
+            if args.json:
+                print(json.dumps(data, indent=2, sort_keys=True))
+            else:
+                print(describe_checkpoint(data, path))
+            return 0
+        if command == "resume":
+            result = http_json("POST", args.url, "/server/k1os/powerloss/resume", {}, args.api_key,
+                               timeout=90.0)
+            print(result.get("message") or "resume started")
+            return 0
+        if command == "discard":
+            if args.offline:
+                return discard_offline(args.checkpoint_dir)
+            result = http_json("POST", args.url, "/server/k1os/powerloss/discard", {}, args.api_key)
+            if result.get("filename"):
+                print(f"discarded checkpoint for {result['filename']}")
+            else:
+                print("no power-loss checkpoint to discard")
+            return 0
+        if command == "enable":
+            result = http_json("POST", args.url, "/server/k1os/powerloss/enable", {}, args.api_key)
+            print("power-loss checkpointing enabled for this session"
+                  if result.get("enabled") else "power-loss checkpointing is off")
+            return 0
+        if command == "disable":
+            result = http_json("POST", args.url, "/server/k1os/powerloss/disable", {}, args.api_key)
+            print("power-loss checkpointing disabled for this session"
+                  if not result.get("enabled") else "power-loss checkpointing is still on")
+            return 0
+        if command == "checkpoint":
+            result = http_json("POST", args.url, "/server/k1os/powerloss/checkpoint", {}, args.api_key)
+            print(f"checkpoint saved: {result.get('filename')} "
+                  f"(byte {result.get('file_position')}, layer {result.get('current_layer')})")
+            return 0
+    except CliError as exc:
+        print(f"k1os-powerloss: {exc}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+    parser.print_help()
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

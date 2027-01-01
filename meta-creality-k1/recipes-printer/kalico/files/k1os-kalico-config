@@ -235,6 +235,9 @@ LATER_INCLUDES = (
     ("/usr/share/k1os/safety*.cfg",
      "# Safety supervisor macros: SAFETY_STATUS/ACK/ENABLE/DISABLE and\n"
      "# FAN_STATUS/FAN_HEALTH, handled by Moonraker's k1os_safety component.\n"),
+    ("/usr/share/k1os/powerloss*.cfg",
+     "# Power-loss recovery macros: POWERLOSS_STATUS/RESUME/DISCARD and session\n"
+     "# toggles, handled by Moonraker's k1os_powerloss component.\n"),
 )
 
 
