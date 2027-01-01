@@ -1,0 +1,22 @@
+#!/bin/sh
+# Check the shared /usr/data ext4 partition before usr-data.mount mounts it.
+# The partition has no journal, so a clean preen check at every boot repairs
+# simple problems and clears the kernel's "mounting unchecked fs" warning.
+# The mount still decides whether the filesystem is usable; this script always
+# exits 0 so a damaged partition is not hidden behind a failed boot either.
+DEV=/dev/mmcblk0p10
+[ -b "$DEV" ] || exit 0
+/usr/sbin/e2fsck -p "$DEV"
+rc=$?
+# The exit code is a sum: 1 repaired, 2 reboot needed, 4 errors left,
+# 8 and up e2fsck itself failed.
+if [ "$rc" -eq 0 ]; then
+    echo "k1os-fsck-data: $DEV clean"
+elif [ "$rc" -ge 8 ]; then
+    echo "k1os-fsck-data: e2fsck failed on $DEV (exit code $rc)" >&2
+elif [ $((rc & 4)) -ne 0 ]; then
+    echo "k1os-fsck-data: $DEV has uncorrected errors; run e2fsck manually (exit code $rc)" >&2
+else
+    echo "k1os-fsck-data: $DEV repaired (exit code $rc)"
+fi
+exit 0
