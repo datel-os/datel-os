@@ -11,6 +11,7 @@
 | [BUZZER.md](BUZZER.md) | The on-board buzzer: print notifications, `M300` and `BEEP`, `k1os-beep` |
 | [TWITCH.md](TWITCH.md) | Twitch live stream: setup, Mainsail dialog, overlay, automatic title |
 | [DIAGNOSTICS.md](DIAGNOSTICS.md) | Watchdog, the journal after a hang and on another machine, the health line, the flight recorder, the CPU clock and floating point, what happens out of memory |
+| [FAN-FEEDBACK.md](FAN-FEEDBACK.md) | Fan telemetry: commanded outputs vs. missing tachometer feedback and future options |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | Layer layout, build, kernel and image internals, design decisions |
 | [HARDWARE.md](HARDWARE.md) | K1 hardware as found on the stock system: partitions, pins, peripherals |
 | [RELEASE.md](RELEASE.md) | Release files, the build runner, cutting a release |
