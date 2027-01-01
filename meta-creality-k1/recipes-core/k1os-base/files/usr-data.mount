@@ -1,6 +1,10 @@
 [Unit]
 Description=Persistent printer data (shared with the stock slot)
 Before=local-fs.target
+# Wants, not Requires: a check that fails or is killed must not keep /usr/data
+# (the configuration, Wi-Fi and the SSH keys) from being mounted.
+Wants=k1os-fsck-data.service
+After=k1os-fsck-data.service
 
 [Mount]
 What=/dev/mmcblk0p10

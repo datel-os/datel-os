@@ -1,0 +1,13 @@
+[Unit]
+Description=Check the shared printer data filesystem before mounting /usr/data
+DefaultDependencies=no
+Before=usr-data.mount shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/k1os/fsck-data
+# A full check of a full partition takes as long as it takes; killing e2fsck
+# in the middle of a repair is worse than a slow start.
+TimeoutStartSec=infinity
+RemainAfterExit=yes

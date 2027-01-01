@@ -32,7 +32,7 @@ The script refuses to write the slot that is running. Where this guide says that
 Experimental, and **nobody has started Datel OS on either yet**. The files are the same. What the configuration takes from the printer's stock files: the 300 mm bed with its mesh, the wipe pad, belts, limits, the bed heater. What cannot be known from them is how the load cells of the larger bed answer. So, on the first start:
 
 1. Find the slot as [above](#k1c-and-k1-se), back up, write, restart. Take everything off the bed: the load cells' zero is measured on the first start.
-2. If the screen stays dark, the panel is one Datel OS does not know. Go on in Mainsail, and tell us the `lcm_id` in `cat /proc/cmdline`.
+2. If the screen stays dark, the panel is one Datel OS does not know. Go on in Mainsail, and tell us the line `dmesg | grep st7701` prints: it names the `lcm_id` and the panel the kernel took.
 3. In Mainsail's console run `LOAD_CELL_DIAGNOSTIC`: all four gauges have to give samples without errors. Then `LOAD_CELL_READ`, once with the bed empty and once while you press on it with a finger. The force has to change by hundreds of grams; the probe stops on a change in either direction. **If it does not change, do not home the printer.**
 4. Put your hand on the power switch and run `G28`. The nozzle comes to the bed at 3 mm/s and has to stop and lift at the first touch. If it keeps pushing, switch the printer off.
 5. Calibrate the load cells with a known weight, `SHAPER_CALIBRATE`, then print something small and watch the first layer ([calibration](KALICO.md#calibration)): the shaper values the printer starts with are a K1's.

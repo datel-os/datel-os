@@ -1,8 +1,10 @@
 # Datel OS releases
 
-Development happens in the private repository `datel-os/k1-yocto`; the public repository [`datel-os/datel-os`](https://github.com/datel-os/datel-os) receives the code and the images at every release. A release is a tag `vX.Y.Z` in the private repository. The workflow `.github/workflows/release.yml` builds the image from it, checks the files, pushes the tagged commit with its history and the tag to the public repository's `main`, and creates the GitHub Release there with notes generated from the commits since the previous tag. All steps are done by `tools/release.sh`, so the same can be run by hand.
+Development happens here, in [`datel-os/datel-os`](https://github.com/datel-os/datel-os): branches, pull requests, `main` and the tags. A release is a tag `vX.Y.Z` on `main`. It is built and published by the workflow *Release firmware* of the private repository `datel-os/k1-yocto`, which holds that workflow and nothing else of the current code: started with the name of the tag, it checks the tag out from here, builds the image, checks the files, starts them once on the printer and creates the GitHub Release here, with notes generated from the commits since the previous release. All steps are done by `tools/release.sh`, so the same can be run by hand.
 
-**Token.** The workflow writes to the public repository with the secret `DATEL_OS_TOKEN` of the private repository: a fine-grained personal access token (GitHub, Settings, Developer settings, Fine-grained tokens) with *Repository access* limited to `datel-os` and the permissions *Contents: Read and write* and *Workflows: Read and write* (the mirrored history contains `.github/workflows/release.yml`, and GitHub refuses a push of workflow files without it). Set it with `gh secret set DATEL_OS_TOKEN -R datel-os/k1-yocto`. Without it the `publish` job stops before touching anything. The mirrored workflow file never runs in the public repository (every job checks the repository name).
+**Why a second repository.** The build runs on a self-hosted runner that can read the private repositories and log in to the printer. A runner that belongs to a public repository can be given code by anybody's pull request, so this one belongs to a private repository and only builds tags that are on `main` here.
+
+**Token.** The workflow creates the Release with the secret `DATEL_OS_TOKEN` of `datel-os/k1-yocto`: a fine-grained personal access token (GitHub, Settings, Developer settings, Fine-grained tokens) with *Repository access* limited to `datel-os` and the permission *Contents: Read and write*. Set it with `gh secret set DATEL_OS_TOKEN -R datel-os/k1-yocto`. Without it the `publish` job stops before touching anything.
 
 ## What a release contains
 
@@ -64,7 +66,7 @@ The build runs on a **self-hosted runner on the NAS `zlsnas`** (Raspberry Pi 5, 
 
 The NAS is always on, the Mac is not; that is why the runner lives there. GitHub's own runner is not enough for the build: a clean Yocto build takes several hours on 4 cores (the job limit is 6 hours), needs more than 30 GB of space (the runner has 14 GB) and the `sstate-cache` does not fit the 10 GB Actions cache. Larger runners cost money.
 
-Without a running runner a tag breaks nothing: the job waits in the queue (up to 24 hours) until the runner comes up, then runs.
+Without a running runner nothing breaks: the job waits in the queue (up to 24 hours) until the runner comes up, then runs.
 
 ### The runner on zlsnas
 
@@ -76,7 +78,7 @@ ssh zlsnas.local 'cd actions-runner && sudo ./svc.sh status'
 
 `./build.sh` takes the number of bitbake threads and `make -j` from the host's core count (4 on the Pi; `JOBS=` overrides it) and starts the container with `--cpu-shares 512`, so under contention it yields to the other containers on the NAS (Home Assistant and friends). A cache hit takes minutes; compiling the kernel or gcc after a tune change takes several times longer on the Pi than on the Mac, but it completes.
 
-A new runner elsewhere (or again on the NAS): GitHub → repository → *Settings* → *Actions* → *Runners* → *New self-hosted runner*, give the label `k1-yocto` during `./config.sh`, then `sudo ./svc.sh install <user> && sudo ./svc.sh start`. The runner stores the `PATH` from configuration time in `.path`; `docker` has to be in it. Before the first build copy `sstate-cache` and `downloads` from an existing volume, otherwise it builds from scratch (hours):
+A new runner elsewhere (or again on the NAS): GitHub → `datel-os/k1-yocto` (never the public repository) → *Settings* → *Actions* → *Runners* → *New self-hosted runner*, give the label `k1-yocto` during `./config.sh`, then `sudo ./svc.sh install <user> && sudo ./svc.sh start`. The runner stores the `PATH` from configuration time in `.path`; `docker` has to be in it. Before the first build copy `sstate-cache` and `downloads` from an existing volume, otherwise it builds from scratch (hours):
 
 ```bash
 docker run --rm -v k1yocto-work:/work:ro busybox tar cf - -C /work/k1-yocto/build sstate-cache downloads | ssh <host> 'docker run --rm -i -v k1yocto-work:/work busybox sh -c "mkdir -p /work/k1-yocto/build && tar xf - -C /work/k1-yocto/build && chown -R 30000:30000 /work/k1-yocto"'
@@ -87,7 +89,7 @@ The runner and a manual `./build.sh` on the same machine use one volume; bitbake
 ## How to cut a release
 
 1. Bump `DISTRO_VERSION` in `meta-creality-k1/conf/distro/k1os.conf` (and `DISTRO_CODENAME` if you like), commit to `main`.
-2. Tag and push the tag:
+2. Tag `main` and push the tag:
 
 ```bash
 git tag -a v0.3.0 -m "Datel OS 0.3.0"
@@ -97,9 +99,15 @@ git tag -a v0.3.0 -m "Datel OS 0.3.0"
 git push origin v0.3.0
 ```
 
-3. Watch *Actions* → *Release firmware*. The job `build` builds the image, the job `publish` checks the files, mirrors the code and creates the Release `Datel OS v0.3.0` in the public repository. A tag with a hyphen (`v0.3.0-rc1`) becomes a *pre-release*; the version before the hyphen still has to match `DISTRO_VERSION`.
+3. Start the release. Nothing starts by itself when a tag is pushed:
 
-A release can be repeated by hand through *Actions* → *Release firmware* → *Run workflow* with the name of an existing tag; the files in the Release are overwritten and the notes regenerated.
+```bash
+gh workflow run release.yml -R datel-os/k1-yocto -f tag=v0.3.0
+```
+
+4. Watch it in *Actions* of `datel-os/k1-yocto`. The job `build` builds the image, `test` starts it on the printer, and `publish` checks the files and creates the Release `Datel OS v0.3.0` here. A tag with a hyphen (`v0.3.0-rc1`) becomes a *pre-release*; the version before the hyphen still has to match `DISTRO_VERSION`.
+
+A release can be repeated in the same way with the name of an existing tag; the files in the Release are overwritten and the notes regenerated. With `-f publish=skip` the workflow does everything except creating the Release.
 
 ### By hand without the runner
 
