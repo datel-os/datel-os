@@ -25,5 +25,5 @@ SOFTWARE.
 This license covers the Yocto layer, scripts, documentation and artwork in
 this repository. The firmware images built from it also contain third-party
 software under its own licenses (GPL-2.0 Linux kernel, GPL-3.0 Klipper/Kalico,
-Moonraker and Mainsail, and others); see the "Licence" section of README.md
+Moonraker and Mainsail, and others); see docs/LICENSES.md
 and the LICENSE fields of the recipes under meta-creality-k1/.
