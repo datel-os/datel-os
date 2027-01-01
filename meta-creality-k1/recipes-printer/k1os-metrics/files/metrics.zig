@@ -4,10 +4,13 @@
 // asks zklippy's API socket (/tmp/klippy_uds) for the objects it lists
 // (only the attributes exported below, never configfile or an MCU's
 // kconfig), reads /proc and statvfs, and answers in Prometheus' text format.
+// Moonraker's socket gives what only it knows: the temperature supervisor's
+// state and the totals of the job history.
 // Nothing runs between scrapes, and the HTTP server is not in zklippy's
 // process: a slow scraper can delay this program, never a step.
 //
-//   k1os-metrics [--port 9101] [--api /tmp/klippy_uds] [--once]
+//   k1os-metrics [--port 9101] [--api /tmp/klippy_uds]
+//                [--moonraker /usr/data/k1os/printer_data/comms/moonraker.sock] [--once]
 //
 // --once prints one scrape on stdout and exits (for a test by hand).
 
@@ -172,6 +175,9 @@ pub fn attributesFor(obj_name: []const u8) ?[]const []const u8 {
     if (eq(u8, p, "output_pin")) return &.{"value"};
     if (std.mem.startsWith(u8, p, "tmc")) return &.{"drv_status"};
     if (eq(u8, p, "filament_switch_sensor") or eq(u8, p, "filament_motion_sensor")) return &.{ "filament_detected", "enabled" };
+    if (eq(u8, obj_name, "phase_correction")) return &.{ "enabled", "active", "link" };
+    if (eq(u8, obj_name, "bed_mesh")) return &.{"probed_matrix"};
+    if (eq(u8, obj_name, "load_cell_probe")) return &.{"last_z_result"};
     return null;
 }
 
@@ -273,18 +279,24 @@ fn nowMs() i64 {
     return @as(i64, ts.sec) * 1000 + @divTrunc(@as(i64, ts.nsec), 1_000_000);
 }
 
-/// objects/list, then objects/query of the exported ones: the status dict
-fn queryKlipper(a: Allocator, path: []const u8, timeout_ms: i64) KlipperError!J {
-    const fd = c.socket(c.AF.UNIX, c.SOCK.STREAM, 0);
-    if (fd < 0) return error.Connect;
-    defer _ = c.close(fd);
+fn connectUnix(path: []const u8, timeout_ms: i64) KlipperError!Conn {
     var addr: c.sockaddr.un = .{ .path = undefined };
     @memset(&addr.path, 0);
     if (path.len >= addr.path.len) return error.Connect;
     @memcpy(addr.path[0..path.len], path);
-    if (c.connect(fd, @ptrCast(&addr), @sizeOf(c.sockaddr.un)) != 0) return error.Connect;
+    const fd = c.socket(c.AF.UNIX, c.SOCK.STREAM, 0);
+    if (fd < 0) return error.Connect;
+    if (c.connect(fd, @ptrCast(&addr), @sizeOf(c.sockaddr.un)) != 0) {
+        _ = c.close(fd);
+        return error.Connect;
+    }
+    return .{ .fd = fd, .deadline_ms = nowMs() + timeout_ms };
+}
 
-    var conn: Conn = .{ .fd = fd, .deadline_ms = nowMs() + timeout_ms };
+/// objects/list, then objects/query of the exported ones: the status dict
+fn queryKlipper(a: Allocator, path: []const u8, timeout_ms: i64) KlipperError!J {
+    var conn = try connectUnix(path, timeout_ms);
+    defer _ = c.close(conn.fd);
     try conn.sendAll("{\"id\":1,\"method\":\"objects/list\",\"params\":{}}\x03");
     const list = try conn.reply(a, 1);
     const objects = jget(list, "objects") orelse return error.BadReply;
@@ -292,6 +304,43 @@ fn queryKlipper(a: Allocator, path: []const u8, timeout_ms: i64) KlipperError!J 
     try conn.sendAll(try buildQuery(a, objects.array.items));
     const res = try conn.reply(a, 2);
     return jget(res, "status") orelse error.BadReply;
+}
+
+const Moonraker = struct { safety: ?J = null, totals: ?J = null };
+
+/// Moonraker's socket speaks the same framing. A part it does not have (the
+/// supervisor or the history switched off) is null, not a failure.
+fn queryMoonraker(a: Allocator, path: []const u8, timeout_ms: i64) KlipperError!Moonraker {
+    var conn = try connectUnix(path, timeout_ms);
+    defer _ = c.close(conn.fd);
+    var out: Moonraker = .{};
+    try conn.sendAll("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server.k1os.safety\"}\x03");
+    out.safety = conn.reply(a, 1) catch |e| if (e == error.BadReply) null else return e;
+    try conn.sendAll("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"server.history.totals\"}\x03");
+    out.totals = conn.reply(a, 2) catch |e| if (e == error.BadReply) null else return e;
+    return out;
+}
+
+pub fn moonrakerMetrics(o: *Out, m: Moonraker) !void {
+    if (m.safety) |s| {
+        if (jnum(jget(s, "enabled"))) |x| try o.gauge("datel_safety_enabled", "The temperature supervisor is on", &.{}, x);
+        // every level has a series, so that an alert can wait for a 1
+        if (jget(s, "alert_level")) |l| if (l == .string) {
+            for ([_][]const u8{ "ok", "warning", "critical" }) |n|
+                try o.gauge("datel_safety_level", "Highest level among the supervisor's alerts, 1 for the current one", &.{L("level", n)}, if (std.mem.eql(u8, n, l.string)) 1 else 0);
+        };
+        if (jget(s, "alerts")) |l| if (l == .array)
+            try o.gauge("datel_safety_alerts", "Alerts the supervisor has now", &.{}, @floatFromInt(l.array.items.len));
+        if (jnum(jget(s, "latched"))) |x| try o.gauge("datel_safety_latched", "The supervisor acted and waits for an acknowledgement", &.{}, x);
+        if (jnum(jget(s, "action_count"))) |x| try o.counter("datel_safety_actions_total", "Times the supervisor acted (heaters off or a stop) since Moonraker started", &.{}, x);
+    }
+    if (m.totals) |r| if (jget(r, "job_totals")) |t| {
+        // gauges: deleting jobs from the history lowers them
+        if (jnum(jget(t, "total_jobs"))) |x| try o.gauge("klipper_history_jobs", "Jobs in the history", &.{}, x);
+        if (jnum(jget(t, "total_time"))) |x| try o.gauge("klipper_history_seconds", "Duration of all jobs in the history", &.{}, x);
+        if (jnum(jget(t, "total_print_time"))) |x| try o.gauge("klipper_history_print_seconds", "Time spent printing in all jobs of the history", &.{}, x);
+        if (jnum(jget(t, "total_filament_used"))) |x| try o.gauge("klipper_history_filament_meters", "Filament used by all jobs in the history", &.{}, x / 1000);
+    };
 }
 
 // mcu last_stats: names and types of the known keys; any other number is
@@ -405,8 +454,55 @@ pub fn klipperMetrics(o: *Out, status: J) !void {
             }
         } else if (eq(u8, p, "filament_switch_sensor") or eq(u8, p, "filament_motion_sensor")) {
             if (jnum(jget(v, "filament_detected"))) |x| try o.gauge("klipper_filament_detected", "Filament sensor sees filament", &.{L("sensor", inst)}, x);
+        } else if (eq(u8, name, "phase_correction")) {
+            try phaseCorrection(o, v);
+        } else if (eq(u8, name, "bed_mesh")) {
+            try bedMesh(o, v);
+        } else if (eq(u8, name, "load_cell_probe")) {
+            if (jnum(jget(v, "last_z_result"))) |x| try o.gauge("klipper_probe_last_z_millimeters", "Z of the last probe", &.{}, x);
         }
     }
+}
+
+fn phaseCorrection(o: *Out, v: J) !void {
+    if (jnum(jget(v, "enabled"))) |x| try o.gauge("klipper_phase_correction_enabled", "Motor phase correction is on", &.{}, x);
+    if (jget(v, "active")) |act| if (act == .object) {
+        var it = act.object.iterator();
+        while (it.next()) |e| {
+            const x = jnum(e.value_ptr.*) orelse continue;
+            try o.gauge("klipper_phase_correction_active", "The stepper's moves are corrected", &.{L("stepper", e.key_ptr.*)}, x);
+        }
+    };
+    const link = jget(v, "link") orelse return;
+    if (link != .object) return;
+    var it = link.object.iterator();
+    while (it.next()) |e| {
+        const l = &.{L("mcu", e.key_ptr.*)};
+        const d = e.value_ptr.*;
+        if (jnum(jget(d, "rate_kbs"))) |x| try o.gauge("klipper_phase_correction_link_bytes_per_second", "Step data sent to the MCU", l, x * 1000);
+        if (jnum(jget(d, "budget_kbs"))) |x| try o.gauge("klipper_phase_correction_link_budget_bytes_per_second", "Step data the link may carry before the correction gets coarser", l, x * 1000);
+        if (jnum(jget(d, "error_us"))) |x| try o.gauge("klipper_phase_correction_step_error_seconds", "Step time error allowed now", l, x / 1e6);
+        if (jnum(jget(d, "holding"))) |x| try o.gauge("klipper_phase_correction_holding", "The correction is held coarser because of the link", l, x);
+    }
+}
+
+/// The mesh in use: nothing without one (an empty matrix)
+fn bedMesh(o: *Out, v: J) !void {
+    const m = jget(v, "probed_matrix") orelse return;
+    if (m != .array) return;
+    var lo: f64 = std.math.inf(f64);
+    var hi: f64 = -std.math.inf(f64);
+    for (m.array.items) |row| {
+        if (row != .array) continue;
+        for (row.array.items) |z| {
+            const x = jnum(z) orelse continue;
+            lo = @min(lo, x);
+            hi = @max(hi, x);
+        }
+    }
+    if (lo > hi) return;
+    try o.gauge("klipper_bed_mesh_min_millimeters", "Lowest point of the bed mesh in use", &.{}, lo);
+    try o.gauge("klipper_bed_mesh_max_millimeters", "Highest point of the bed mesh in use", &.{}, hi);
 }
 
 // ---- system (/proc) --------------------------------------------------------
@@ -441,6 +537,16 @@ pub fn meminfo(o: *Out, text: []const u8) !void {
             try o.gauge(kv[1], "/proc/meminfo", &.{}, x * 1024);
             break;
         };
+    }
+}
+
+/// Out of memory kills since boot
+pub fn vmstat(o: *Out, text: []const u8) !void {
+    var lines = std.mem.tokenizeScalar(u8, text, '\n');
+    while (lines.next()) |line| {
+        if (!std.mem.startsWith(u8, line, "oom_kill ")) continue;
+        const x = parseNum(line["oom_kill ".len..]) orelse return;
+        return o.counter("datel_oom_kills_total", "Processes killed for lack of memory", &.{}, x);
     }
 }
 
@@ -488,7 +594,10 @@ pub fn netDev(o: *Out, text: []const u8) !void {
         .{ "datel_network_receive_packets_total", "Packets received" },
         .{ "datel_network_receive_errors_total", "Receive errors" },
         .{ "datel_network_receive_drop_total", "Received packets dropped" },
-        null, null, null, null,
+        null,
+        null,
+        null,
+        null,
         .{ "datel_network_transmit_bytes_total", "Bytes sent" },
         .{ "datel_network_transmit_packets_total", "Packets sent" },
         .{ "datel_network_transmit_errors_total", "Transmit errors" },
@@ -571,22 +680,24 @@ pub fn osRelease(o: *Out, text: []const u8) !void {
     try o.gauge("datel_os_info", "Datel OS version (/etc/os-release)", &.{ L("version", version), L("build", build) }, 1);
 }
 
-const Proc = struct { rss: f64 = 0, cpu: f64 = 0, count: f64 = 0 };
+const Proc = struct { rss: f64 = 0, cpu: f64 = 0, count: f64 = 0, start: f64 = std.math.inf(f64) };
 
-/// One /proc/<pid>/stat line: comm, CPU seconds and resident pages
-pub fn parsePidStat(text: []const u8) ?struct { comm: []const u8, cpu_ticks: f64, rss_pages: f64 } {
+/// One /proc/<pid>/stat line: comm, CPU time, start after boot, resident pages
+pub fn parsePidStat(text: []const u8) ?struct { comm: []const u8, cpu_ticks: f64, start_ticks: f64, rss_pages: f64 } {
     const open = std.mem.indexOfScalar(u8, text, '(') orelse return null;
     const close = std.mem.lastIndexOfScalar(u8, text, ')') orelse return null;
     if (close < open) return null;
     var f = std.mem.tokenizeScalar(u8, text[close + 1 ..], ' ');
-    // fields from 3 (state); utime is 14, stime 15, rss 24
+    // fields from 3 (state); utime is 14, stime 15, starttime 22, rss 24
     var i: usize = 3;
     var ut: f64 = 0;
     var st: f64 = 0;
+    var start: f64 = 0;
     while (f.next()) |t| : (i += 1) {
         if (i == 14) ut = parseNum(t) orelse return null;
         if (i == 15) st = parseNum(t) orelse return null;
-        if (i == 24) return .{ .comm = text[open + 1 .. close], .cpu_ticks = ut + st, .rss_pages = parseNum(t) orelse return null };
+        if (i == 22) start = parseNum(t) orelse return null;
+        if (i == 24) return .{ .comm = text[open + 1 .. close], .cpu_ticks = ut + st, .start_ticks = start, .rss_pages = parseNum(t) orelse return null };
     }
     return null;
 }
@@ -621,6 +732,7 @@ fn processes(o: *Out, a: Allocator) !void {
             gop.value_ptr.rss += rss;
             gop.value_ptr.cpu += st.cpu_ticks / 100;
             gop.value_ptr.count += 1;
+            gop.value_ptr.start = @min(gop.value_ptr.start, st.start_ticks / 100);
         }
     }
     var it = by_name.iterator();
@@ -629,6 +741,8 @@ fn processes(o: *Out, a: Allocator) !void {
         try o.gauge("datel_process_resident_bytes", "Resident memory of the processes with this name", l, e.value_ptr.rss);
         try o.counter("datel_process_cpu_seconds_total", "CPU time of the processes with this name", l, e.value_ptr.cpu);
         try o.gauge("datel_processes", "Processes with this name", l, e.value_ptr.count);
+        // changes() of this counts a service's restarts
+        try o.gauge("datel_process_start_seconds", "When the oldest process with this name started, in seconds after boot", l, e.value_ptr.start);
     }
 }
 
@@ -658,7 +772,7 @@ fn filesystems(o: *Out) !void {
     }
 }
 
-pub fn scrape(a: Allocator, api_path: []const u8) ![]u8 {
+pub fn scrape(a: Allocator, api_path: []const u8, moonraker_path: []const u8) ![]u8 {
     var o: Out = .{ .a = a };
     const t0 = nowMs();
     if (queryKlipper(a, api_path, 3000)) |status| {
@@ -670,8 +784,18 @@ pub fn scrape(a: Allocator, api_path: []const u8) ![]u8 {
     }
     try o.gauge("datel_metrics_klipper_query_seconds", "Time the API socket took to answer", &.{}, @as(f64, @floatFromInt(nowMs() - t0)) / 1000);
 
+    const t1 = nowMs();
+    if (queryMoonraker(a, moonraker_path, 1500)) |m| {
+        try o.gauge("datel_moonraker_up", "1 when Moonraker's socket answered", &.{}, 1);
+        try moonrakerMetrics(&o, m);
+    } else |_| {
+        try o.gauge("datel_moonraker_up", "1 when Moonraker's socket answered", &.{}, 0);
+    }
+    try o.gauge("datel_metrics_moonraker_query_seconds", "Time Moonraker's socket took to answer", &.{}, @as(f64, @floatFromInt(nowMs() - t1)) / 1000);
+
     if (readFile(a, "/proc/loadavg")) |t| try loadavg(&o, t);
     if (readFile(a, "/proc/meminfo")) |t| try meminfo(&o, t);
+    if (readFile(a, "/proc/vmstat")) |t| try vmstat(&o, t);
     for ([_][]const u8{ "cpu", "memory", "io" }) |r| {
         const path = try std.fmt.allocPrint(a, "/proc/pressure/{s}", .{r});
         if (readFile(a, path)) |t| try pressure(&o, r, t);
@@ -708,7 +832,7 @@ fn respond(fd: c.fd_t, a: Allocator, status: []const u8, ctype: []const u8, body
     sendAll(fd, body);
 }
 
-fn serveOne(fd: c.fd_t, a: Allocator, api_path: []const u8) void {
+fn serveOne(fd: c.fd_t, a: Allocator, api_path: []const u8, moonraker_path: []const u8) void {
     var req: [2048]u8 = undefined;
     var len: usize = 0;
     const deadline = nowMs() + 2000;
@@ -727,7 +851,7 @@ fn serveOne(fd: c.fd_t, a: Allocator, api_path: []const u8) void {
     if (!std.mem.eql(u8, method, "GET")) return respond(fd, a, "405 Method Not Allowed", "text/plain", "GET only\n");
     const path = target[0 .. std.mem.indexOfScalar(u8, target, '?') orelse target.len];
     if (std.mem.eql(u8, path, "/metrics")) {
-        const body = scrape(a, api_path) catch return respond(fd, a, "500 Internal Server Error", "text/plain", "scrape failed\n");
+        const body = scrape(a, api_path, moonraker_path) catch return respond(fd, a, "500 Internal Server Error", "text/plain", "scrape failed\n");
         return respond(fd, a, "200 OK", "text/plain; version=0.0.4; charset=utf-8", body);
     }
     if (std.mem.eql(u8, path, "/"))
@@ -761,6 +885,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
     const argv = try init.args.toSlice(arena_state.allocator());
     var port: u16 = 9101;
     var api_path: []const u8 = "/tmp/klippy_uds";
+    var moonraker_path: []const u8 = "/usr/data/k1os/printer_data/comms/moonraker.sock";
     var once = false;
     var i: usize = 1;
     while (i < argv.len) : (i += 1) {
@@ -773,8 +898,11 @@ pub fn main(init: std.process.Init.Minimal) !void {
         } else if (std.mem.eql(u8, arg, "--api") and i + 1 < argv.len) {
             i += 1;
             api_path = try arena_state.allocator().dupe(u8, argv[i]);
+        } else if (std.mem.eql(u8, arg, "--moonraker") and i + 1 < argv.len) {
+            i += 1;
+            moonraker_path = try arena_state.allocator().dupe(u8, argv[i]);
         } else {
-            writeStdout("usage: k1os-metrics [--port 9101] [--api /tmp/klippy_uds] [--once]\n");
+            writeStdout("usage: k1os-metrics [--port 9101] [--api /tmp/klippy_uds] [--moonraker <socket>] [--once]\n");
             std.process.exit(2);
         }
     }
@@ -782,7 +910,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
     if (once) {
         var scrape_arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
         defer scrape_arena.deinit();
-        writeStdout(try scrape(scrape_arena.allocator(), api_path));
+        writeStdout(try scrape(scrape_arena.allocator(), api_path, moonraker_path));
         return;
     }
 
@@ -792,7 +920,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
     while (true) {
         const fd = c.accept(sock, null, null);
         if (fd < 0) continue;
-        serveOne(fd, scrape_arena.allocator(), api_path);
+        serveOne(fd, scrape_arena.allocator(), api_path, moonraker_path);
         _ = c.close(fd);
         // keep what the largest scrape needed, give back the rest
         _ = scrape_arena.reset(.{ .retain_with_limit = 1 << 20 });
@@ -939,5 +1067,79 @@ test "pid stat with a space and parenthesis in the name" {
     const s = parsePidStat("1234 (k1os (x) y) S 1 1234 1234 0 -1 4194560 100 0 0 0 250 50 0 0 20 0 3 0 100 12345678 900 4294967295").?;
     try testing.expectEqualStrings("k1os (x) y", s.comm);
     try testing.expectEqual(@as(f64, 300), s.cpu_ticks);
+    try testing.expectEqual(@as(f64, 100), s.start_ticks);
     try testing.expectEqual(@as(f64, 900), s.rss_pages);
+}
+
+test "phase correction, bed mesh and probe" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const status = try std.json.parseFromSliceLeaky(J, a,
+        \\{"phase_correction":{"enabled":true,"active":{"stepper_x":true,"stepper_y":false},
+        \\ "link":{"mcu":{"kind":"UART","error_us":2.0,"rate_kbs":1.5,"budget_kbs":70.5,"holding":false}}},
+        \\ "bed_mesh":{"probed_matrix":[[-0.03,0.25],[-0.5,0.125]]},"load_cell_probe":{"last_z_result":0.12}}
+    , .{});
+    var o = testOut(a);
+    try klipperMetrics(&o, status);
+    const text = try o.render();
+    for ([_][]const u8{
+        "klipper_phase_correction_enabled 1\n",
+        "klipper_phase_correction_active{stepper=\"stepper_x\"} 1\n",
+        "klipper_phase_correction_active{stepper=\"stepper_y\"} 0\n",
+        "klipper_phase_correction_link_bytes_per_second{mcu=\"mcu\"} 1500\n",
+        "klipper_phase_correction_link_budget_bytes_per_second{mcu=\"mcu\"} 70500\n",
+        "klipper_phase_correction_holding{mcu=\"mcu\"} 0\n",
+        "klipper_bed_mesh_min_millimeters -0.5\n",
+        "klipper_bed_mesh_max_millimeters 0.25\n",
+        "klipper_probe_last_z_millimeters 0.12\n",
+    }) |want| try testing.expect(std.mem.indexOf(u8, text, want) != null);
+}
+
+test "no mesh and no probe yet give no series" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const status = try std.json.parseFromSliceLeaky(J, a,
+        \\{"phase_correction":{"enabled":false,"active":null,"link":null},
+        \\ "bed_mesh":{"probed_matrix":[[]]},"load_cell_probe":{"last_z_result":null}}
+    , .{});
+    var o = testOut(a);
+    try klipperMetrics(&o, status);
+    try testing.expectEqual(1, o.families.count());
+}
+
+test "supervisor and history from Moonraker" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var o = testOut(a);
+    try moonrakerMetrics(&o, .{
+        .safety = try std.json.parseFromSliceLeaky(J, a,
+            \\{"enabled":true,"alert_level":"warning","alerts":[{"rule":"x"}],"latched":false,"action_count":2}
+        , .{}),
+        .totals = try std.json.parseFromSliceLeaky(J, a,
+            \\{"job_totals":{"total_jobs":174.0,"total_time":900.5,"total_print_time":800.0,"total_filament_used":2500.0}}
+        , .{}),
+    });
+    const text = try o.render();
+    for ([_][]const u8{
+        "datel_safety_enabled 1\n",                  "datel_safety_level{level=\"ok\"} 0\n",
+        "datel_safety_level{level=\"warning\"} 1\n", "datel_safety_alerts 1\n",
+        "datel_safety_latched 0\n",                  "datel_safety_actions_total 2\n",
+        "klipper_history_jobs 174\n",                "klipper_history_print_seconds 800\n",
+        "klipper_history_filament_meters 2.5\n",
+    }) |want| try testing.expect(std.mem.indexOf(u8, text, want) != null);
+
+    var none = testOut(a);
+    try moonrakerMetrics(&none, .{});
+    try testing.expectEqual(0, none.families.count());
+}
+
+test "out of memory kills" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var o = testOut(arena.allocator());
+    try vmstat(&o, "nr_free_pages 12\noom_kill 3\noom_kill_other 9\n");
+    try testing.expect(std.mem.endsWith(u8, try o.render(), "datel_oom_kills_total 3\n"));
 }
