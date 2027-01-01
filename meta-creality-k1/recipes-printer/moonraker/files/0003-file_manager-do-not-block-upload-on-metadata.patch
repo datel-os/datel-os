@@ -1,0 +1,32 @@
+--- a/moonraker/components/file_manager/file_manager.py
++++ b/moonraker/components/file_manager/file_manager.py
+@@ -914,8 +914,27 @@
+                 raise self.server.error(
+                     "File is loaded, upload not permitted", 403)
+         finfo = await self._process_uploaded_file(upload_info)
+-        await self.gcode_metadata.parse_metadata(
+-            upload_info['filename'], finfo).wait()
++        # Datel OS: metadata extraction (and Cura's object processing) can take
++        # minutes on the printer's X2000 for large G-code files.  Start it, but
++        # do not hold an upload-only response open that long; the HTTP/nginx
++        # proxy timeout would make the browser report a failed upload even
++        # though the file was already saved.  Give quick files a moment to
++        # finish, then let slow extraction continue in the background.
++        # When this upload also starts (or queues) the print, metadata must be
++        # complete first: Cura's preprocessor rewrites the G-code with object
++        # markers, and starting while it runs loses EXCLUDE_OBJECT data and
++        # races the rewrite.
++        mevt = self.gcode_metadata.parse_metadata(
++            upload_info['filename'], finfo)
++        if upload_info['start_print']:
++            await mevt.wait()
++        else:
++            try:
++                await asyncio.wait_for(mevt.wait(), timeout=2.0)
++            except asyncio.TimeoutError:
++                logging.info(
++                    f"Upload {upload_info['filename']!r} saved; metadata "
++                    "processing continues in the background")
+         started: bool = False
+         queued: bool = False
+         if upload_info['start_print']:

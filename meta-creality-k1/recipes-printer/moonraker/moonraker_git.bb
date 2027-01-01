@@ -11,6 +11,7 @@ SRC_URI = "git://github.com/Arksine/moonraker.git;protocol=https;branch=master \
            file://moonraker.conf \
            file://0001-file_manager-build-file-listings-off-the-event-loop.patch \
            file://0002-machine-poll-service-states-every-10-s.patch \
+           file://0003-file_manager-do-not-block-upload-on-metadata.patch \
           "
 SRCREV = "73e8d797660c157ba5740820bef4238c5537e731"
 PV = "0.11.0+git${SRCPV}"
