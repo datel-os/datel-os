@@ -8,9 +8,12 @@
 # warnings, and on a sustained critical condition (by default) runs
 # TURN_OFF_HEATERS once per episode. It never sends motion commands.
 #
-# Fan tachometer feedback is not available in zklippy / the open MCU
-# firmware; FAN_STATUS reports commanded outputs only and never invents RPM.
-# See docs/KALICO.md#fan-speed-feedback in the source tree.
+# Klipper reports rpm for fans with a tachometer (hotend and mainboard fan
+# when fan_tachometer.cfg is active); other fans report null.  FAN_STATUS
+# reports per-fan rpm where a number is available and "unavailable" where it
+# is null, and never invents RPM.  Fan-stop handling belongs to the separate
+# _FAN_WATCH macro, not to this supervisor.
+# See docs/KALICO.md#fan-speed in the source tree.
 #
 # Settings come from [k1os_safety] in moonraker.conf, with overrides persisted
 # in /usr/data/k1os/safety.env (read again on every poll, so edits apply
@@ -35,8 +38,7 @@ if TYPE_CHECKING:
 VERSION = 1
 
 TACH_UNAVAILABLE_REASON = (
-    "unavailable: zklippy has no fan tachometer/fan_feedback support and the "
-    "open MCU firmware has no fancheck command; commanded outputs only"
+    "unavailable: Klipper reports no tachometer rpm for this fan"
 )
 
 # Tunables: everything here can be set in [k1os_safety] or overridden in
@@ -70,7 +72,7 @@ TUNABLES: Dict[str, Dict[str, Any]] = {
     # least min_rise C; e.g. START_PRINT drops the nozzle from 225 to 140 C
     # for probing.
     "overshoot_min_power": {"kind": "float", "default": 0.05, "min": 0.0, "max": 1.0},
-    "overshoot_min_rise": {"kind": "float", "default": 1.0, "min": 0.0, "max": 20.0},
+    "overshoot_min_rise": {"kind": "float", "default": 3.0, "min": 0.0, "max": 20.0},
     # heater far below target at high power, with temperature stalled
     "undershoot_delta": {"kind": "float", "default": 20.0, "min": 5.0, "max": 100.0},
     "undershoot_power": {"kind": "float", "default": 0.9, "min": 0.1, "max": 1.0},
@@ -433,8 +435,8 @@ class SafetyEngine:
 
     def _reset_runtime(self) -> None:
         self._overshoot: Dict[str, Dict[str, Optional[float]]] = {
-            h: {"warn_since": None, "crit_since": None, "low_temp0": None,
-                "prev_temp": None}
+            h: {"warn_since": None, "crit_since": None, "cool_ref": None,
+                "prev_temp": None, "last_target": None}
             for h in HEATERS
         }
         self._stuck: Dict[str, Dict[str, Optional[float]]] = {
@@ -720,10 +722,17 @@ class SafetyEngine:
             self._eval_stuck(name, temp, target, power, now, events)
 
     def _reset_overshoot(self, name: str) -> None:
-        self._overshoot[name]["warn_since"] = None
-        self._overshoot[name]["crit_since"] = None
-        self._overshoot[name]["low_temp0"] = None
-        self._overshoot[name]["prev_temp"] = None
+        st = self._overshoot[name]
+        st["warn_since"] = None
+        st["crit_since"] = None
+        st["cool_ref"] = None
+        st["prev_temp"] = None
+        st["last_target"] = None
+
+    def _clear_overshoot_holds(self, name: str) -> None:
+        st = self._overshoot[name]
+        st["warn_since"] = None
+        st["crit_since"] = None
 
     def _reset_stuck(self, name: str) -> None:
         self._stuck[name]["since"] = None
@@ -746,40 +755,42 @@ class SafetyEngine:
         hold = s["overshoot_seconds"]
         st = self._overshoot[name]
         prev_temp = st.get("prev_temp")
+        prev_target = st.get("last_target")
+        # Remember the temperature at the moment a target is lowered, so a
+        # cool-down with residual heat (START_PRINT lowers 225/220 -> 140 C
+        # while the heater is off) is not mistaken for runaway.  Comparing
+        # against this reference with overshoot_min_rise C allowance keeps a
+        # slow residual rise (a few degrees) safe while a heater stuck on
+        # still climbs well past the allowance and is caught.
+        if prev_target is not None and target < float(prev_target) - 0.5:
+            st["cool_ref"] = prev_temp if prev_temp is not None else temp
+        elif prev_target is not None and target > float(prev_target) + 0.5:
+            st["cool_ref"] = None
+        st["last_target"] = target
         st["prev_temp"] = temp
         active = self._active_level(alert_id)
-        # A hot nozzle whose target was deliberately lowered while the heater
-        # is off (START_PRINT: 225 C -> 140 C for probing) is cooling down,
-        # not overshooting.  Only alarm on low power while the temperature is
-        # still rising: residual heat can carry it a little past the old
-        # reading before it turns down, so a falling sample resets the hold
-        # timers.  A heater stuck on with power commanded off keeps climbing
-        # and is still caught.
         if power is not None and power <= s["overshoot_min_power"]:
-            low_temp0 = st.get("low_temp0")
-            if low_temp0 is None or temp < low_temp0:
-                st["low_temp0"] = temp
-                low_temp0 = temp
-            cooled = prev_temp is not None and temp <= prev_temp
-            if cooled or temp - float(low_temp0) < s["overshoot_min_rise"]:
+            cool_ref = st.get("cool_ref")
+            if cool_ref is None:
+                st["cool_ref"] = temp
+                cool_ref = temp
+            if temp <= float(cool_ref) + s["overshoot_min_rise"]:
                 if active is not None:
-                    self._reset_overshoot(name)
+                    self._clear_overshoot_holds(name)
                     self._clear(alert_id, now,
-                                "heater is off and the temperature is not rising",
+                                "heater is off and within the cool-down allowance",
                                 events)
                 else:
-                    st["warn_since"] = None
-                    st["crit_since"] = None
-                st["prev_temp"] = temp
+                    self._clear_overshoot_holds(name)
                 return
         else:
-            st["low_temp0"] = None
+            st["cool_ref"] = None
         msg = (f"{label} temperature {temp:.1f} C is {excess:.1f} C above "
                f"target {target:.1f} C")
         if active is None:
             raw = "critical" if excess >= crit else ("warning" if excess >= warn else None)
             if raw is None:
-                self._reset_overshoot(name)
+                self._clear_overshoot_holds(name)
                 return
             if st["warn_since"] is None:
                 st["warn_since"] = now
@@ -805,7 +816,7 @@ class SafetyEngine:
                 st["crit_since"] = None
                 self._raise(alert_id, now, "warning", msg, round(excess, 2), events)
             else:
-                self._reset_overshoot(name)
+                self._clear_overshoot_holds(name)
                 self._clear(alert_id, now, "overshoot ended", events)
             return
         # active == "warning"
@@ -821,7 +832,7 @@ class SafetyEngine:
         if excess >= warn - hyst:
             self._raise(alert_id, now, "warning", msg, round(excess, 2), events)
         else:
-            self._reset_overshoot(name)
+            self._clear_overshoot_holds(name)
             self._clear(alert_id, now, "overshoot ended", events)
 
     def _eval_stuck(self, name: str, temp: float, target: Optional[float],
@@ -988,11 +999,11 @@ def _fan_field_list(name: str) -> Optional[List[str]]:
     if name.startswith("output_pin fan"):
         return ["value"]
     if name.startswith("temperature_fan "):
-        return ["temperature", "target", "speed"]
+        return ["temperature", "target", "speed", "rpm"]
     if name in ("fan", "fan_generic", "heater_fan", "controller_fan"):
-        return ["speed"]
+        return ["speed", "rpm"]
     if name.startswith(("fan ", "fan_generic ", "heater_fan ", "controller_fan ")):
-        return ["speed"]
+        return ["speed", "rpm"]
     return None
 
 
@@ -1277,7 +1288,7 @@ class K1osSafety:
                 continue
             entry: Dict[str, Any] = {}
             for field in fields:
-                if field in ("value", "speed", "target", "temperature"):
+                if field in ("value", "speed", "target", "temperature", "rpm"):
                     entry[field] = num(obj.get(field))
                 else:
                     value = obj.get(field)
@@ -1583,12 +1594,16 @@ class K1osSafety:
         for name, fields in fans.items():
             if not isinstance(fields, dict):
                 continue
-            commanded[name] = dict(fields)
+            entry = dict(fields)
+            rpm = _finite(entry.get("rpm"))
+            entry["rpm"] = rpm
+            entry["tach_available"] = rpm is not None
+            entry["tach_reason"] = None if rpm is not None else TACH_UNAVAILABLE_REASON
+            commanded[name] = entry
         return {
-            "tach_available": False,
-            "tach_reason": TACH_UNAVAILABLE_REASON,
             "commanded": commanded,
-            "note": "commanded duty/PWM values, not measured RPM; no fan RPM is reported",
+            "note": "commanded duty/PWM plus per-fan rpm where Klipper reports "
+                    "a tachometer value; no RPM is fabricated",
         }
 
     def _hints(self) -> List[str]:
@@ -1684,28 +1699,51 @@ class K1osSafety:
         parts = []
         for name, fields in fi["commanded"].items():
             if "value" in fields and fields["value"] is not None:
-                parts.append(f"{name}={fields['value'] * 100:.0f}%")
+                text = f"{name}={fields['value'] * 100:.0f}%"
             elif "speed" in fields and fields["speed"] is not None:
-                extra = ""
+                text = f"{name}={fields['speed'] * 100:.0f}%"
                 if fields.get("target") is not None and fields.get("target", 0) > 0:
-                    extra = f" (target {fields['target']:.0f} C)"
-                parts.append(f"{name}={fields['speed'] * 100:.0f}%{extra}")
+                    text += f" (target {fields['target']:.0f} C)"
+            else:
+                text = name
+            rpm = fields.get("rpm")
+            if rpm is not None:
+                text += f" rpm={rpm:.0f}"
+            else:
+                text += " rpm=unavailable"
+            parts.append(text)
         cmds = ", ".join(parts) if parts else "no fan objects reported by Klipper"
-        msg = f"FAN STATUS: commanded {cmds}. RPM tachometer feedback is {TACH_UNAVAILABLE_REASON}"
+        msg = f"FAN STATUS: commanded {cmds}"
         hints = self._hints()
         if hints:
             msg += " Hint: " + "; ".join(hints)
         return msg
 
     def describe_fan_health(self) -> str:
+        fi = self._fan_status()
+        measured = []
+        unavailable = []
+        for name, fields in fi["commanded"].items():
+            rpm = fields.get("rpm")
+            if rpm is not None:
+                measured.append(f"{name}={rpm:.0f} rpm")
+            else:
+                unavailable.append(name)
+        parts = ["FAN HEALTH:"]
+        if measured:
+            parts.append("measured " + ", ".join(measured))
+        else:
+            parts.append("no measured rpm reported by Klipper")
+        if unavailable:
+            parts.append("rpm unavailable for " + ", ".join(unavailable))
+        parts.append("k1os_safety does not alert or act on fan rpm "
+                     "(the separate _FAN_WATCH pauses a print when a watched fan stops)")
         hints = self._hints()
         if hints:
-            return ("FAN HEALTH: RPM tachometer feedback is unavailable, so no "
-                    "RPM-based fan fault detection is available. Hint: "
-                    + "; ".join(hints))
-        return ("FAN HEALTH: RPM tachometer feedback is unavailable, so no "
-                "RPM-based fan fault detection is available; no thermal fan "
-                "hints right now. Chamber/MCU/heater limits are monitored by SAFETY_STATUS")
+            parts.append("Hint: " + "; ".join(hints))
+        else:
+            parts.append("no thermal fan hints right now")
+        return "; ".join(parts)
 
     # ----- HTTP endpoints / remote methods -------------------------------
 

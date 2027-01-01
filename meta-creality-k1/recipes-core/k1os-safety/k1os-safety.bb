@@ -3,8 +3,8 @@ DESCRIPTION = "Out-of-box safety supervisor for Datel OS: watches chamber and MC
 temperature, heater overshoot/stuck conditions, sensor health, Klipper \
 availability and MCU serial statistics through Moonraker, logs to the journal \
 and /usr/data/k1os/log/safety.log, warns with the buzzer and console; critical actions (none by default) are opt-in. \
-Also provides FAN_STATUS/FAN_HEALTH showing commanded fan outputs, with no fake \
-RPM (tachometer feedback is unavailable in zklippy). Tests run on the build host."
+Also provides FAN_STATUS/FAN_HEALTH showing commanded fan outputs and per-fan \
+rpm where Klipper reports it, with no fake RPM. Tests run on the build host."
 LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
 

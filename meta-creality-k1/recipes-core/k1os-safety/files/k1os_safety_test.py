@@ -239,27 +239,30 @@ def test_engine_overshoot_cooldown() -> None:
         e = eng2.evaluate(t, snap(ext=(225.0, 140.0, 0.0)))
         check(f"low-power flat t={t}: no alert", e, [])
     check("low-power flat: no action", eng2.action_taken, False)
-    # Lowering the target while residual heat still pushes the nozzle up for
-    # a moment, then turns down: no critical alert when the reading falls.
+    # Lowering the target from 220 to 140 while residual heat still pushes
+    # the nozzle up slowly (the reviewer's sequence): no alert at defaults.
     eng4 = make_engine()
-    for t, temp in ((0.0, 220.0), (1.0, 220.6), (2.0, 221.2), (3.0, 221.6),
-                    (4.0, 221.5), (5.0, 221.0), (6.0, 220.0), (7.0, 218.0)):
+    check("lower target: normal heating is silent",
+          eng4.evaluate(0.0, snap(ext=(220.0, 220.0, 0.2))), [])
+    for t, temp in ((1.0, 220.0), (2.0, 220.4), (3.0, 220.8), (4.0, 221.2),
+                    (5.0, 221.6), (6.0, 222.0), (7.0, 222.3), (8.0, 222.5)):
         e = eng4.evaluate(t, snap(ext=(temp, 140.0, 0.0)))
-        check(f"cool-down peak t={t}: no overshoot event", e, [])
-    check("cool-down peak: no action", eng4.action_taken, False)
-    check("cool-down peak: no alert", list(eng4.alerts), [])
-    # A stuck MOSFET with power commanded off keeps rising: catch it after the
-    # normal overshoot hold time.
+        check(f"slow cool-down rise t={t}: no overshoot event", e, [])
+    check("slow cool-down rise: no action", eng4.action_taken, False)
+    check("slow cool-down rise: no alert", list(eng4.alerts), [])
+    # A stuck MOSFET with power commanded off rises past the allowance: catch
+    # it after the normal overshoot hold time.
     eng3 = make_engine()
-    check("low-power rise: start", eng3.evaluate(0.0, snap(ext=(225.0, 140.0, 0.0))), [])
-    check("low-power rise +1 C: pending",
-          eng3.evaluate(1.0, snap(ext=(226.0, 140.0, 0.0))), [])
-    check("low-power rise +2.9 s: pending",
-          eng3.evaluate(3.9, snap(ext=(227.0, 140.0, 0.0))), [])
-    e = eng3.evaluate(4.0, snap(ext=(227.5, 140.0, 0.0)))
-    check("low-power rise +1 C over 3 s: critical + action",
+    check("stuck low-power rise: start",
+          eng3.evaluate(0.0, snap(ext=(220.0, 220.0, 0.2))), [])
+    for t, temp in ((1.0, 221.5), (2.0, 223.0), (3.0, 224.5), (4.0, 226.0),
+                    (5.0, 227.5)):
+        e = eng3.evaluate(t, snap(ext=(temp, 140.0, 0.0)))
+        check(f"stuck low-power rise t={t}: pending", e, [])
+    e = eng3.evaluate(6.0, snap(ext=(229.0, 140.0, 0.0)))
+    check("stuck low-power rise: critical + action after hold",
           (types(e), levels(e)), (["raised", "action"], ["critical"]))
-    check("low-power rise: action taken", eng3.action_taken, True)
+    check("stuck low-power rise: action taken", eng3.action_taken, True)
 
 
 def test_engine_stuck() -> None:
@@ -652,6 +655,7 @@ class FakeKlippy:
             "mcu", "mcu nozzle_mcu",
             "output_pin fan0", "output_pin fan1", "output_pin fan2",
             "temperature_fan chamber_fan", "heater_fan hotend_fan",
+            "heater_fan mainboard_fan",
         ]
         self.status: Dict[str, Any] = {
             "extruder": {"temperature": 60.0, "target": 0.0, "power": 0.0},
@@ -664,8 +668,9 @@ class FakeKlippy:
             "output_pin fan0": {"value": 0.0},
             "output_pin fan1": {"value": 0.0},
             "output_pin fan2": {"value": 0.0},
-            "temperature_fan chamber_fan": {"temperature": 30.0, "target": 0.0, "speed": 0.0},
-            "heater_fan hotend_fan": {"speed": 0.0},
+            "temperature_fan chamber_fan": {"temperature": 30.0, "target": 0.0, "speed": 0.0, "rpm": None},
+            "heater_fan hotend_fan": {"speed": 0.0, "rpm": 11950.0},
+            "heater_fan mainboard_fan": {"speed": 0.0, "rpm": 3870.0},
         }
         self.gcodes: List[str] = []
         self.emergency_stops = 0
@@ -824,10 +829,23 @@ async def test_component_normal() -> None:
               st["sensors"]["extruder"], {"present": True, "temperature": 60.0, "target": 0.0, "power": 0.0})
         check("component: chamber snapshot",
               st["sensors"]["chamber"], {"present": True, "temperature": 30.0})
-        check("component: fans commanded",
-              st["fans"]["commanded"]["output_pin fan0"], {"value": 0.0})
-        check("component: tach unavailable", st["fans"]["tach_available"], False)
-        check_true("component: tach reason", "zklippy" in st["fans"]["tach_reason"], st["fans"]["tach_reason"])
+        fan0 = st["fans"]["commanded"]["output_pin fan0"]
+        check("component: fan commanded value", fan0["value"], 0.0)
+        check("component: part fan tach unavailable per fan",
+              (fan0["rpm"], fan0["tach_available"],
+               "Klipper reports no tachometer" in (fan0["tach_reason"] or "")),
+              (None, False, True))
+        hot = st["fans"]["commanded"]["heater_fan hotend_fan"]
+        check("component: hotend fan rpm reported",
+              (hot["rpm"], hot["tach_available"], hot["tach_reason"]),
+              (11950.0, True, None))
+        main = st["fans"]["commanded"]["heater_fan mainboard_fan"]
+        check("component: mainboard fan rpm reported",
+              (main["rpm"], main["tach_available"], main["tach_reason"]),
+              (3870.0, True, None))
+        check("component: no printer-wide tach fields",
+              ("tach_available" in st["fans"], "tach_reason" in st["fans"]),
+              (False, False))
         check("component: no gcode during normal idle", kl.gcodes, [])
         check("component: no beeps during normal idle", beeps, [])
         # JSON serializable (no NaN/Inf).
@@ -841,21 +859,37 @@ async def test_component_normal() -> None:
         # FAN_STATUS / FAN_HEALTH
         await comp.remote_fan_status()
         msg = kl.gcodes[-1]
-        check_true("FAN_STATUS: commanded outputs",
-                   "FAN STATUS: commanded" in msg and "output_pin fan0=0%" in msg and
-                   "heater_fan hotend_fan=0%" in msg, msg)
-        check_true("FAN_STATUS: tach unavailable reason",
-                   "RPM tachometer feedback is unavailable" in msg and "zklippy" in msg, msg)
-        check_true("FAN_STATUS: no fake rpm", "rpm=" not in msg and " RPM:" not in msg, msg)
+        check_true("FAN_STATUS: commanded outputs and per-fan rpm",
+                   "FAN STATUS: commanded" in msg and
+                   "output_pin fan0=0% rpm=unavailable" in msg and
+                   "heater_fan hotend_fan=0% rpm=11950" in msg and
+                   "heater_fan mainboard_fan=0% rpm=3870" in msg, msg)
+        check_true("FAN_STATUS: unavailable only where rpm is null",
+                   "RPM tachometer feedback is unavailable" not in msg, msg)
         await comp.remote_fan_health()
         msg = kl.gcodes[-1]
-        check_true("FAN_HEALTH: no RPM detection available",
-                   "FAN HEALTH" in msg and "no RPM-based fan fault detection" in msg, msg)
+        check_true("FAN_HEALTH: reports measured rpm per fan",
+                   "FAN HEALTH" in msg and
+                   "measured heater_fan hotend_fan=11950 rpm" in msg and
+                   "heater_fan mainboard_fan=3870 rpm" in msg and
+                   "rpm unavailable for output_pin fan0" in msg and
+                   "does not alert or act on fan rpm" in msg, msg)
         # HTTP status endpoints mirror status().
         st_http = await comp._handle_status(None)
         check("component: GET status == status()", st_http, comp.status())
         fans_http = await comp._handle_fans(None)
         check("component: GET fans", fans_http["commanded"], st["fans"]["commanded"])
+        # A config without the tachometer (rpm null) marks only that fan
+        # unavailable while the other fan's rpm stays available.
+        kl.status["heater_fan hotend_fan"] = {"speed": 0.0, "rpm": None}
+        await comp._tick(now=1.0)
+        st2 = comp.status()
+        check("component: null rpm -> unavailable for that fan",
+              (st2["fans"]["commanded"]["heater_fan hotend_fan"]["tach_available"],
+               st2["fans"]["commanded"]["heater_fan hotend_fan"]["rpm"]),
+              (False, None))
+        check("component: other fan rpm still available",
+              st2["fans"]["commanded"]["heater_fan mainboard_fan"]["tach_available"], True)
         # Log file was created by ready/shutdown-free init logging.
         check_true("component: log file exists", os.path.exists(comp.log_file), comp.log_file)
         # Clean shutdown of component_init task.
@@ -1089,7 +1123,9 @@ async def test_component_events_faults_k1se() -> None:
         check("k1se: state ok", (st["state"], st["alerts"]), ("ok", []))
         check("k1se: chamber absent", st["sensors"]["chamber"], {"present": False, "temperature": None})
         check("k1se: mcu absent", st["sensors"]["mcu_temp"], {"present": False, "temperature": None})
-        check("k1se: fan commanded", st["fans"]["commanded"].get("fan"), {"speed": 0.25})
+        k1se_fan = st["fans"]["commanded"].get("fan", {})
+        check("k1se: fan commanded", (k1se_fan.get("speed"), k1se_fan.get("rpm"),
+                                      k1se_fan.get("tach_available")), (0.25, None, False))
         await compse.remote_status()
         check_true("k1se: SAFETY_STATUS works", "SAFETY: OK" in klse.gcodes[-1], klse.gcodes[-1])
         await compse.remote_fan_status()
@@ -1128,7 +1164,9 @@ async def test_component_events_faults_k1se() -> None:
         check("bad values: extruder fault critical while heating",
               [a["level"] for a in st["alerts"] if a["id"] == "extruder_sensor"], ["critical"])
         check("bad values: heaters_off sent", "TURN_OFF_HEATERS" in klb.gcodes, True)
-        check("bad values: fan value None", st["fans"]["commanded"]["output_pin fan0"], {"value": None})
+        check("bad values: fan value None",
+              (st["fans"]["commanded"]["output_pin fan0"]["value"],
+               st["fans"]["commanded"]["output_pin fan0"]["rpm"]), (None, None))
 
         # Chamber-overheat fan hint.
         comp5 = make_component(tmp, "hint")
@@ -1458,7 +1496,8 @@ async def test_cli_online() -> None:
             check("cli online status rc", rc, 0)
             check_true("cli online status human",
                        "Safety: WARNING" in out and "WARNING chamber_high" in out and
-                       "Tachometer: unavailable" in out and "output_pin fan0" in out, out)
+                       "output_pin fan0: value=1.000 (100%) rpm=unavailable" in out and
+                       "heater_fan hotend_fan: speed=0.000 (0%) rpm=11950" in out, out)
             check_true("cli online status fans percent",
                        "output_pin fan0: value=1.000 (100%)" in out, out)
             rc, out, err = run_cli(["status", "--json"], url=url, env_file=envp)
@@ -1467,12 +1506,16 @@ async def test_cli_online() -> None:
             check("cli online status json roundtrip", parsed["alerts"][0]["id"], "chamber_high")
             rc, out, err = run_cli(["fans", "--json"], url=url, env_file=envp)
             fans_parsed = json.loads(out)
-            check("cli online fans json", (rc, fans_parsed["tach_available"], fans_parsed["commanded"]["output_pin fan0"]),
-                  (0, False, {"value": 1.0}))
+            check("cli online fans json",
+                  (rc, "tach_available" in fans_parsed,
+                   fans_parsed["commanded"]["output_pin fan0"]["value"],
+                   fans_parsed["commanded"]["output_pin fan0"]["tach_available"],
+                   fans_parsed["commanded"]["heater_fan hotend_fan"]["rpm"]),
+                  (0, False, 1.0, False, 11950.0))
             rc, out, err = run_cli(["fans"], url=url, env_file=envp)
             check_true("cli online fans human", "Fans (commanded" in out and
-                       "output_pin fan0: value=1.000 (100%)" in out and
-                       "Tachometer:" in out and "zklippy" in out, out)
+                       "output_pin fan0: value=1.000 (100%) rpm=unavailable" in out and
+                       "heater_fan hotend_fan: speed=0.000 (0%) rpm=11950" in out, out)
             rc, out, err = run_cli(["ack"], url=url, env_file=envp)
             check("cli online ack rc", rc, 0)
             check_true("cli online ack output", "Safety: WARNING" in out and "[acked]" in out, out)

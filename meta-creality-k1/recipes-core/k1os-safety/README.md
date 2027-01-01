@@ -14,13 +14,15 @@ finished after `heaters_off_fallback_seconds` (default 3 s; opt-in action) and h
 still commanded on, it falls back to Klipper's direct `emergency_stop` webhook.
 It never sends motion commands.
 
-Fan tachometer RPM feedback is **not available**: zklippy has no
-`fan_feedback` or `pulse_counter`/fan tachometer support, and the open MCU
-firmware has no Creality `fancheck` command even though it has Klipper's pulse
-counter. `FAN_STATUS`/`FAN_HEALTH` therefore report *commanded* fan outputs and
-thermal hints only and never invent RPM; a stopped hotend or mainboard fan is
-not noticed by itself. Hardware pins and config warnings are in
-[`docs/KALICO.md`](../../../docs/KALICO.md#fan-speed-feedback).
+Fan RPM is reported per fan where Klipper has a tachometer value: the hotend
+and mainboard fans report `rpm` when `fan_tachometer.cfg` is active, while the
+chamber, side and part cooling fans report null (unavailable). `FAN_STATUS`,
+`FAN_HEALTH`, `k1os-safety fans` and `/server/k1os/safety/fans` show each
+fan's `rpm` or `unavailable` and never invent RPM. Fan-stop reactions belong
+to the separate `_FAN_WATCH` macro (it pauses a print when a watched fan
+stops); this supervisor does not alert or act on fan RPM. Hardware pins and
+config warnings are in
+[`docs/KALICO.md`](../../../docs/KALICO.md#fan-speed).
 
 MIT License, part of Datel OS.
 
@@ -71,7 +73,7 @@ without restarting Moonraker.
 | `mcu_hyst` | `3.0` °C | Hysteresis. |
 | `overshoot_warn` / `overshoot_crit` | `+15` / `+25` °C | Heater above target while target > 0, must persist `overshoot_seconds`. |
 | `overshoot_seconds` / `overshoot_hyst` | `3.0` s / `3.0` °C | Persistence and hysteresis for overshoot. |
-| `overshoot_min_power` / `overshoot_min_rise` | `0.05` / `1.0` °C | When heater power is at or below `overshoot_min_power`, a temperature above target is ignored as a normal cool-down unless it rises at least `overshoot_min_rise` °C (catches a heater stuck on while commanded off, without tripping on START_PRINT's 225 → 140 °C probing cool-down). |
+| `overshoot_min_power` / `overshoot_min_rise` | `0.05` / `3.0` °C | When heater power is at or below `overshoot_min_power`, a temperature above target is normal cool-down while within `overshoot_min_rise` °C of the temperature when the target was lowered (or of the first low-power reading). A heater stuck on climbs past that allowance and is caught after `overshoot_seconds`; START_PRINT's 225/220 → 140 °C probing cool-down is not alarmed. |
 | `undershoot_delta` / `undershoot_power` | `20` °C / `0.9` | Heater at least this far below target at/above this power. |
 | `undershoot_seconds` / `undershoot_min_rise` | `30` s / `3` °C | Warning only if the temperature rose less than `min_rise` over the window (avoids normal heat-up false alarms). |
 | `undershoot_target_extruder` / `undershoot_target_bed` | `150` / `60` °C | Minimum target before the stuck rule applies. |
@@ -105,11 +107,13 @@ offline CLI validates against the built-in defaults.
   while target > 0, with hysteresis; the warning/critical limit must hold for
   `overshoot_seconds`; critical escalates after the critical excess holds for
   the same time. When power is at or below `overshoot_min_power`, an
-  above-target temperature is treated as cool-down and ignored unless it
-  rises at least `overshoot_min_rise` °C; this prevents `START_PRINT`'s
-  intentional 225 → 140 °C nozzle cool-down for probing from turning into
-  `TURN_OFF_HEATERS` at print start, while still catching a heater stuck on
-  with power commanded off.
+  above-target temperature is treated as cool-down while within
+  `overshoot_min_rise` (default 3.0 °C) of the temperature when the target was
+  lowered (or of the first low-power reading); this prevents `START_PRINT`'s
+  intentional 225/220 → 140 °C nozzle cool-down (including a slow residual
+  rise of a few degrees) from turning into `TURN_OFF_HEATERS` at print start,
+  while a heater stuck on climbs past the allowance and is caught after the
+  normal hold time.
 - **Heater stuck/undershoot** `extruder_stuck` / `heater_bed_stuck`
   (**warning only**): target ≥ the heater's minimum, temperature ≤
   target − delta, power ≥ threshold continuously for `undershoot_seconds`, and
@@ -170,8 +174,8 @@ Notification/action behaviour:
 | `SAFETY_ACK` | Acknowledge active warnings/alerts and stop repeat notifications. |
 | `SAFETY_ENABLE` | Turn the supervisor on; persists `enabled=true` in `safety.env`. |
 | `SAFETY_DISABLE` | Pause the supervisor (no alerts or actions); persists `enabled=false`. |
-| `FAN_STATUS` | Show commanded fan outputs and why RPM tachometer feedback is unavailable. |
-| `FAN_HEALTH` | Fan tachometer availability plus thermal fan hints (no RPM-based fault detection). |
+| `FAN_STATUS` | Show commanded fan outputs and per-fan `rpm` where Klipper reports it, or `unavailable` where `rpm` is null. |
+| `FAN_HEALTH` | Per-fan measured RPM or unavailable list, plus thermal fan hints; no fan-RPM alerts/actions here. |
 
 All macros are one `action_call_remote_method(...)` call to the component.
 
@@ -179,7 +183,7 @@ All macros are one `action_call_remote_method(...)` call to the component.
 
 ```
 k1os-safety status [--json]      # live state from Moonraker; offline shows persisted settings
-k1os-safety fans [--json]        # commanded fan outputs + tachometer unavailable reason
+k1os-safety fans [--json]        # commanded fan outputs + per-fan rpm/unavailable
 k1os-safety ack                  # acknowledge active warnings/alerts (requires Moonraker)
 k1os-safety enable               # enable + persist (offline: writes safety.env)
 k1os-safety disable              # pause + persist (offline: writes safety.env)
@@ -200,19 +204,26 @@ untrusted strings reach Klipper; JSON is produced by `json.dumps`.
 
 `FAN_STATUS`, `FAN_HEALTH`, `k1os-safety fans [--json]` and `GET
 /server/k1os/safety/fans` report the commanded fans (`fan0`/`fan1`/`fan2`,
-`heater_fan`/`temperature_fan`/`output_pin` fields as present) with
-`tach_available: false` and `tach_reason` explaining the missing host
-tachometer support; no RPM is fabricated. `fan_proxy_hints` adds only an
-informational chamber-hot/fan-off hint, never an alert or action. Hardware
-tach inputs are hotend `nozzle_mcu:PB4` and mainboard `PC6`; do not add
-`tachometer_pin` or `[fan_feedback]` to `printer.cfg` (zklippy rejects the
-former and the converter removes the latter). Details are in
-[`docs/KALICO.md`](../../../docs/KALICO.md#fan-speed-feedback).
+`heater_fan`/`temperature_fan`/`output_pin` fields as present) with `rpm`,
+`tach_available` and `tach_reason` on each fan entry in `commanded`.
+`heater_fan hotend_fan` and `heater_fan mainboard_fan` report measured `rpm`
+when `fan_tachometer.cfg` is active; `rpm` is null and `tach_available` false
+where Klipper reports no tachometer (chamber, side and part cooling fans, or
+a configuration whose fans are not wired as in the stock file). The old
+printer-wide `tach_available`/`tach_reason` fields are gone. No RPM is
+fabricated and this supervisor does not alert or act on fan RPM; the separate
+`_FAN_WATCH` macro pauses a print when a watched hotend or mainboard fan
+stops. `fan_proxy_hints` adds only an informational chamber-hot/fan-off hint,
+never an alert or action. Hardware tach inputs are hotend `nozzle_mcu:PB4` and
+mainboard `PC6`; do not add `tachometer_pin` or `[fan_feedback]` to
+`printer.cfg` (both slots share that file, and releases up to 1.9.0 do not
+start Klipper with `tachometer_pin`; the converter removes `[fan_feedback]`).
+Details are in [`docs/KALICO.md`](../../../docs/KALICO.md#fan-speed).
 
 HTTP API (Moonraker, localhost:7125):
 
 - `GET /server/k1os/safety` and `GET /server/k1os/safety/fans` return the
-  current status / commanded fan state as JSON.
+  current status / per-fan commanded and rpm state as JSON.
 - `POST /server/k1os/safety/ack`, `POST /server/k1os/safety/enable` and
   `POST /server/k1os/safety/disable` acknowledge or persist enable/disable and
   return the updated status.
@@ -259,5 +270,7 @@ config fragment and recipe install paths. No printer or serial port is touched.
   conservative and never trigger actions.
 - Writing `safety.env` requires `/usr/data/k1os` to be writable; the component
   falls back to in-memory enable/disable and logs the write failure.
-- Fan tach feedback remains unavailable until zklippy (and/or the MCU
-  firmware) gains a supported path; see `docs/KALICO.md#fan-speed-feedback`.
+- Fan tach feedback is per fan: hotend/mainboard report rpm only when
+  `fan_tachometer.cfg` is active; other fans report unavailable. Fan-stop
+  handling is in `_FAN_WATCH`, not in this supervisor; see
+  `docs/KALICO.md#fan-speed`.

@@ -45,7 +45,7 @@ TUNABLES: Dict[str, Dict[str, Any]] = {
     "overshoot_hyst": {"kind": "float", "default": 3.0, "min": 0.0, "max": 20.0},
     "overshoot_seconds": {"kind": "float", "default": 3.0, "min": 0.0, "max": 120.0},
     "overshoot_min_power": {"kind": "float", "default": 0.05, "min": 0.0, "max": 1.0},
-    "overshoot_min_rise": {"kind": "float", "default": 1.0, "min": 0.0, "max": 20.0},
+    "overshoot_min_rise": {"kind": "float", "default": 3.0, "min": 0.0, "max": 20.0},
     "undershoot_delta": {"kind": "float", "default": 20.0, "min": 5.0, "max": 100.0},
     "undershoot_power": {"kind": "float", "default": 0.9, "min": 0.1, "max": 1.0},
     "undershoot_seconds": {"kind": "float", "default": 30.0, "min": 5.0, "max": 600.0},
@@ -326,7 +326,7 @@ def format_fans(fans: Dict[str, Any]) -> List[str]:
     if not commanded:
         lines.append("Fans: no fan objects reported")
     else:
-        lines.append("Fans (commanded, not measured RPM):")
+        lines.append("Fans (commanded outputs, rpm where reported by Klipper):")
         for name in sorted(commanded):
             fields = commanded[name]
             if not isinstance(fields, dict):
@@ -340,9 +340,13 @@ def format_fans(fans: Dict[str, Any]) -> List[str]:
                 if fields.get("temperature") is not None:
                     text += f" sensor={_fmt_num(fields.get('temperature'), 1, ' C')}"
             else:
-                text = ", ".join(f"{k}={v}" for k, v in sorted(fields.items()))
-            lines.append(f"  {name}: {text}")
-    lines.append(f"Tachometer: {fans.get('tach_reason', 'unavailable')}")
+                text = ""
+            rpm = fields.get("rpm")
+            if isinstance(rpm, (int, float)) and not isinstance(rpm, bool):
+                text += f" rpm={rpm:.0f}"
+            else:
+                text += " rpm=unavailable"
+            lines.append(f"  {name}: {text.strip()}")
     return lines
 
 
