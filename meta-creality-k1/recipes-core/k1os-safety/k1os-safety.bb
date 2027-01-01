@@ -13,21 +13,21 @@ SRC_URI = "file://k1os_safety.py \
            file://k1os_safety.cfg \
            file://k1os-safety-moonraker.conf \
            file://k1os_safety_test.py"
-S = "${WORKDIR}"
+S = "${UNPACKDIR}"
 
 inherit allarch
 
 do_compile() {
-    python3 ${WORKDIR}/k1os_safety_test.py ${WORKDIR}/k1os_safety.py \
-        ${WORKDIR}/k1os-safety ${WORKDIR}/k1os_safety.cfg \
-        ${WORKDIR}/k1os-safety-moonraker.conf
+    python3 ${UNPACKDIR}/k1os_safety_test.py ${UNPACKDIR}/k1os_safety.py \
+        ${UNPACKDIR}/k1os-safety ${UNPACKDIR}/k1os_safety.cfg \
+        ${UNPACKDIR}/k1os-safety-moonraker.conf
 }
 
 do_install() {
-    install -D -m 0755 ${WORKDIR}/k1os-safety ${D}${bindir}/k1os-safety
-    install -D -m 0644 ${WORKDIR}/k1os_safety.py ${D}${datadir}/moonraker/moonraker/components/k1os_safety.py
-    install -D -m 0644 ${WORKDIR}/k1os-safety-moonraker.conf ${D}${sysconfdir}/k1os/moonraker.d/k1os-safety.conf
-    install -D -m 0644 ${WORKDIR}/k1os_safety.cfg ${D}${datadir}/k1os/safety.cfg
+    install -D -m 0755 ${UNPACKDIR}/k1os-safety ${D}${bindir}/k1os-safety
+    install -D -m 0644 ${UNPACKDIR}/k1os_safety.py ${D}${datadir}/moonraker/moonraker/components/k1os_safety.py
+    install -D -m 0644 ${UNPACKDIR}/k1os-safety-moonraker.conf ${D}${sysconfdir}/k1os/moonraker.d/k1os-safety.conf
+    install -D -m 0644 ${UNPACKDIR}/k1os_safety.cfg ${D}${datadir}/k1os/safety.cfg
     install -D -m 0644 ${THISDIR}/README.md ${D}${datadir}/doc/k1os-safety/README.md
 }
 

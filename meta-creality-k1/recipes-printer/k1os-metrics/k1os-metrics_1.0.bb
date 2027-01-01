@@ -13,7 +13,7 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda
 SRC_URI = "file://metrics.zig file://k1os-metrics.service file://k1os-metrics-switch \
            file://k1os_metrics.py file://k1os_metrics_test.py file://k1os_metrics.cfg \
            file://k1os-metrics-moonraker.conf"
-S = "${WORKDIR}"
+S = "${UNPACKDIR}"
 
 DEPENDS = "zig-native"
 
@@ -31,20 +31,20 @@ do_compile() {
     zig build-exe metrics.zig -target mipsel-linux-musleabihf -mcpu=mips32r2+fp64+nan2008 \
         -lc -O ReleaseSafe -fstrip -femit-bin=${B}/k1os-metrics
     # the switch, and the Moonraker component that runs it for the screen and Mainsail
-    python3 ${WORKDIR}/k1os_metrics_test.py ${WORKDIR}/k1os_metrics.py ${WORKDIR}/k1os-metrics-switch
+    python3 ${UNPACKDIR}/k1os_metrics_test.py ${UNPACKDIR}/k1os_metrics.py ${UNPACKDIR}/k1os-metrics-switch
 }
 
 do_install() {
     install -d ${D}${bindir} ${D}${systemd_system_unitdir}
     install -m 0755 ${B}/k1os-metrics ${D}${bindir}/
-    install -m 0644 ${WORKDIR}/k1os-metrics.service ${D}${systemd_system_unitdir}/
+    install -m 0644 ${UNPACKDIR}/k1os-metrics.service ${D}${systemd_system_unitdir}/
     # the switch (on, off, status) and its Moonraker component, whose section
     # k1os-datadir-setup appends to moonraker.conf once; the macros are
     # included from k1os_kalico.cfg
-    install -D -m 0755 ${WORKDIR}/k1os-metrics-switch ${D}${libexecdir}/k1os/metrics-switch
-    install -D -m 0644 ${WORKDIR}/k1os_metrics.py ${D}${datadir}/moonraker/moonraker/components/k1os_metrics.py
-    install -D -m 0644 ${WORKDIR}/k1os-metrics-moonraker.conf ${D}${sysconfdir}/k1os/moonraker.d/k1os-metrics.conf
-    install -D -m 0644 ${WORKDIR}/k1os_metrics.cfg ${D}${datadir}/k1os/metrics.cfg
+    install -D -m 0755 ${UNPACKDIR}/k1os-metrics-switch ${D}${libexecdir}/k1os/metrics-switch
+    install -D -m 0644 ${UNPACKDIR}/k1os_metrics.py ${D}${datadir}/moonraker/moonraker/components/k1os_metrics.py
+    install -D -m 0644 ${UNPACKDIR}/k1os-metrics-moonraker.conf ${D}${sysconfdir}/k1os/moonraker.d/k1os-metrics.conf
+    install -D -m 0644 ${UNPACKDIR}/k1os_metrics.cfg ${D}${datadir}/k1os/metrics.cfg
 }
 
 FILES:${PN} += "${libexecdir}/k1os ${datadir}/moonraker ${datadir}/k1os"

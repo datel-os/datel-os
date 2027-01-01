@@ -13,6 +13,8 @@ three seconds is then harmless. The cost: a pause, a cancel or a change of
 the speed factor takes effect about two seconds later than before
 (M112 is not queued and stops at once, as before).
 
+Upstream-Status: Pending
+
 --- a/klippy/toolhead.py
 +++ b/klippy/toolhead.py
 @@ -238,7 +238,7 @@

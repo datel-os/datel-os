@@ -65,12 +65,12 @@ You need stock firmware 1.3.x and root access over SSH (Creality's rooting guide
 
 **These steps are for a K1.** For the others follow [INSTALL.md](docs/INSTALL.md): [K1C and K1 SE](docs/INSTALL.md#k1c-and-k1-se), [K1 Max and K1 Max SE](docs/INSTALL.md#k1-max-and-k1-max-se).
 
-1. Download `datel-os-v1.10.0.ota.img` from the [latest release](https://github.com/datel-os/datel-os/releases/latest).
+1. Download `datel-os-v2.0.0.ota.img` from the [latest release](https://github.com/datel-os/datel-os/releases/latest).
 2. Copy it to the printer under the name the stock updater expects, and let the updater write it. Stock stays in the other slot.
 
    ```bash
-   scp datel-os-v1.10.0.ota.img root@<printer-ip>:/usr/data/tmp/CR4CU220812S11_ota_img_V9.1.10.0.img
-   ssh root@<printer-ip> /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.1.10.0.img
+   scp datel-os-v2.0.0.ota.img root@<printer-ip>:/usr/data/tmp/CR4CU220812S11_ota_img_V9.2.0.0.img
+   ssh root@<printer-ip> /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.2.0.0.img
    ```
 
 3. Leave the bed empty, because the first start measures the zero of its load cells. Power the printer off and on.

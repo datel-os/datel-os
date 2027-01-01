@@ -4,7 +4,7 @@ LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=c92d414d58f836a4ac403385238bc445"
 
 PYPI_PACKAGE = "smart_open"
-SRC_URI[sha256sum] = "adfe6413bfb39c2895cf9d066c8bea326aeb8b3b717306e6a10c9efa931ae796"
+SRC_URI[sha256sum] = "b84499f4e4ebb644509311309e945a005eefaef576fcd57fb6cf29b2a438a1fa"
 
 inherit pypi python_setuptools_build_meta
 

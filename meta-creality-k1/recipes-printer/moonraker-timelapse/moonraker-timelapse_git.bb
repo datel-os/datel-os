@@ -11,8 +11,7 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=1ebbd3e34237af26da5dc08a4e440464"
 SRC_URI = "git://github.com/mainsail-crew/moonraker-timelapse.git;protocol=https;branch=main \
            file://timelapse.conf"
 SRCREV = "c7fff11e542b95e0e15b8bb1443cea8159ac0274"
-PV = "1.15+git${SRCPV}"
-S = "${WORKDIR}/git"
+PV = "1.15+git"
 
 inherit allarch
 
@@ -28,7 +27,7 @@ do_install() {
     install -m 0644 ${S}/klipper_macro/timelapse.cfg ${D}${datadir}/k1os/timelapse.cfg
     # Appended once to the user's moonraker.conf by k1os-datadir-setup.
     install -d ${D}${sysconfdir}/k1os/moonraker.d
-    install -m 0644 ${WORKDIR}/timelapse.conf ${D}${sysconfdir}/k1os/moonraker.d/timelapse.conf
+    install -m 0644 ${UNPACKDIR}/timelapse.conf ${D}${sysconfdir}/k1os/moonraker.d/timelapse.conf
 }
 
 FILES:${PN} += "${datadir}/moonraker ${datadir}/k1os"

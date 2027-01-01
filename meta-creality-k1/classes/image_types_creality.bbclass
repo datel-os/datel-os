@@ -13,7 +13,7 @@ CREALITY_OTA_ROOTFS_TYPE ??= "squashfs-xz"
 
 IMAGE_TYPEDEP:creality-ota = "${CREALITY_OTA_ROOTFS_TYPE}"
 do_image_creality_ota[depends] += " \
-    p7zip-native:do_populate_sysroot \
+    7zip-native:do_populate_sysroot \
     openssl-native:do_populate_sysroot \
     python3-native:do_populate_sysroot \
     virtual/kernel:do_deploy \

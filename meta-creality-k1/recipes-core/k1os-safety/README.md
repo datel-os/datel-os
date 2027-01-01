@@ -4,7 +4,7 @@ Out-of-box safety monitoring for the Creality K1/K1C using only the printer's
 stock sensors and hardware: the chamber thermistor, main MCU temperature
 sensor, heater temperatures and PWM duty (`extruder`, `heater_bed`), MCU serial
 statistics, Klipper availability and the on-board buzzer. It runs inside
-Moonraker as the `k1os_safety` component (root, Python 3.12), logs to the
+Moonraker as the `k1os_safety` component (root, Python 3.14), logs to the
 journal and `/usr/data/k1os/log/safety.log`, warns through the buzzer and the
 Klipper console. By default it only monitors and warns (`critical_action:
 none`): automatic critical actions are opt-in so thresholds can be checked

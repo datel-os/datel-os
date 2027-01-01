@@ -81,7 +81,7 @@ ssh zlsnas.local 'cd actions-runner && sudo ./svc.sh status'
 A new runner elsewhere (or again on the NAS): GitHub → `datel-os/k1-yocto` (never the public repository) → *Settings* → *Actions* → *Runners* → *New self-hosted runner*, give the label `k1-yocto` during `./config.sh`, then `sudo ./svc.sh install <user> && sudo ./svc.sh start`. The runner stores the `PATH` from configuration time in `.path`; `docker` has to be in it. Before the first build copy `sstate-cache` and `downloads` from an existing volume, otherwise it builds from scratch (hours):
 
 ```bash
-docker run --rm -v k1yocto-work:/work:ro busybox tar cf - -C /work/k1-yocto/build sstate-cache downloads | ssh <host> 'docker run --rm -i -v k1yocto-work:/work busybox sh -c "mkdir -p /work/k1-yocto/build && tar xf - -C /work/k1-yocto/build && chown -R 30000:30000 /work/k1-yocto"'
+docker run --rm -v k1yocto-work:/work:ro busybox tar cf - -C /work/k1-yocto-6.0/build sstate-cache downloads | ssh <host> 'docker run --rm -i -v k1yocto-work:/work busybox sh -c "mkdir -p /work/k1-yocto-6.0/build && tar xf - -C /work/k1-yocto-6.0/build && chown -R 30000:30000 /work/k1-yocto-6.0"'
 ```
 
 The runner and a manual `./build.sh` on the same machine use one volume; bitbake locks it, so two builds do not start at once. The Mac keeps its own volume for development; changes in the `sstate-cache` are not synchronised between machines, each fills its own.

@@ -7,15 +7,15 @@ LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
 
 SRC_URI = "file://k1os-mcu-flash file://k1os-mcu-update file://k1os-mcu-update.service"
-S = "${WORKDIR}"
+S = "${UNPACKDIR}"
 
 inherit allarch systemd
 
 do_install() {
     install -d ${D}${libexecdir}/k1os ${D}${systemd_system_unitdir}
-    install -m 0755 ${WORKDIR}/k1os-mcu-flash ${D}${libexecdir}/k1os/mcu-flash
-    install -m 0755 ${WORKDIR}/k1os-mcu-update ${D}${libexecdir}/k1os/mcu-update
-    install -m 0644 ${WORKDIR}/k1os-mcu-update.service ${D}${systemd_system_unitdir}/
+    install -m 0755 ${UNPACKDIR}/k1os-mcu-flash ${D}${libexecdir}/k1os/mcu-flash
+    install -m 0755 ${UNPACKDIR}/k1os-mcu-update ${D}${libexecdir}/k1os/mcu-update
+    install -m 0644 ${UNPACKDIR}/k1os-mcu-update.service ${D}${systemd_system_unitdir}/
 }
 
 SYSTEMD_SERVICE:${PN} = "k1os-mcu-update.service"

@@ -17,7 +17,7 @@ SRC_URI = "file://helix.zig file://helix_jpeg.zig file://helix_h264.zig file://h
            file://testdata/frame-header.jpg file://testdata/frame-header.tables \
            file://testdata/h264-frames.vendor \
            file://k1os-timelapse-render"
-S = "${WORKDIR}"
+S = "${UNPACKDIR}"
 
 DEPENDS = "zig-native"
 
@@ -41,7 +41,7 @@ do_compile() {
 do_install() {
     install -d ${D}${bindir} ${D}${libexecdir}/k1os
     install -m 0755 ${B}/k1os-helix-enc ${B}/k1os-helix-test ${D}${bindir}/
-    install -m 0755 ${WORKDIR}/k1os-timelapse-render ${D}${libexecdir}/k1os/timelapse-render
+    install -m 0755 ${UNPACKDIR}/k1os-timelapse-render ${D}${libexecdir}/k1os/timelapse-render
 }
 
 FILES:${PN} += "${libexecdir}/k1os"

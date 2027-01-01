@@ -16,7 +16,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 : "${MBEDTLS:?}" "${K1OS_STREAM:?}" "${K1OS_HELIX:?}"
 B=$HERE/build
 TARGET="-target mipsel-linux-musleabihf -mcpu=mips32r2+fp64+nan2008"
-CC="zig cc $TARGET -Os -ffunction-sections -fdata-sections"
+# mbedtls puts __FILE__ in its messages: without the directory of this build
+CC="zig cc $TARGET -Os -ffunction-sections -fdata-sections -ffile-prefix-map=$MBEDTLS=mbedtls -ffile-prefix-map=$K1OS_STREAM=k1os-stream -ffile-prefix-map=$HERE=k1os-camera"
 # cfg/mbedtls_user.h turns on the SRTP extension of DTLS
 MBED="-I$MBEDTLS/include -I$HERE/cfg -DMBEDTLS_USER_CONFIG_FILE=\"mbedtls_user.h\""
 rm -rf "$B"; mkdir -p "$B/mbedtls"

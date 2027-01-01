@@ -6,7 +6,7 @@
 // patch-webrtc-player.py stop.
 //
 //   node webrtc-player-test.mjs patched  webrtc-player.js
-//   node webrtc-player-test.mjs original <Mainsail 2.19.0>/assets/WebrtcCameraStreamer-CoCX5QFo.js
+//   node webrtc-player-test.mjs original <Mainsail 2.20.0>/assets/WebrtcCameraStreamer-CnqeO3RP.js
 //
 // "original" runs the release's own methods, which fail six of the checks:
 // those are what webrtc-player.js is for.
@@ -17,7 +17,7 @@ import fs from 'node:fs'
 const mode = process.argv[2]
 let methods = fs.readFileSync(process.argv[3], 'utf8')
 if (mode === 'original') {
-    methods = methods.slice(methods.indexOf('async start(){'), methods.indexOf('onLoadedMetadata(){'))
+    methods = methods.slice(methods.indexOf('async start(){'), methods.indexOf('onVideoDimensionsChange(){'))
 }
 
 function makeWorld() {
@@ -60,7 +60,7 @@ function makeWorld() {
         constructor() {
             this.pc = null; this.useStun = true; this.status = 'connecting'; this.restartTimer = null
             this.streamSession = 0; this.gone = false
-            this.expanded = true; this.url = 'http://printer/webcam/webrtc'; this.stream = {}
+            this.expanded = true; this.webrtcSupported = true; this.url = 'http://printer/webcam/webrtc'; this.stream = {}
         }
         ${methods}
     }`)(w.fetch, w.PC, w.window)
@@ -204,6 +204,12 @@ const cases = {
         w.player.expanded = false
         w.player.start(); await settle()
         return w.fetches.length === 0 && w.timers.length === 0
+    },
+    async 'a browser without WebRTC: says so and does not try'() {
+        const w = makeWorld()
+        w.player.webrtcSupported = false
+        w.player.start(); await settle()
+        return w.fetches.length === 0 && w.timers.length === 0 && w.player.status === 'unsupported'
     },
     async 'the state with no connection reads "connecting"'() {
         const w = makeWorld()

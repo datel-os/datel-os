@@ -37,6 +37,8 @@ Probe repeatability on a K1, cold, eight samples each: standard deviation
 The force values in the status are present only while the sensor measures.
 Idle, Klipper now uses 3.3 % of a CPU.
 
+Upstream-Status: Pending
+
 diff --git a/docs/Status_Reference.md b/docs/Status_Reference.md
 index a53a17c..400cfcf 100644
 --- a/docs/Status_Reference.md

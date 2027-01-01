@@ -14,9 +14,8 @@ SRC_URI = "git://github.com/Arksine/moonraker.git;protocol=https;branch=master \
            file://0003-file_manager-do-not-block-upload-on-metadata.patch \
            file://k1os-moonraker-upload-test.py \
           "
-SRCREV = "73e8d797660c157ba5740820bef4238c5537e731"
-PV = "0.11.0+git${SRCPV}"
-S = "${WORKDIR}/git"
+SRCREV = "c390c46f04149ca5960b5bc40f4576573e1b0e66"
+PV = "0.11.0+git"
 
 inherit python3native systemd allarch
 
@@ -26,7 +25,7 @@ SYSTEMD_SERVICE:${PN} = "moonraker.service"
 
 do_compile() {
     # Host test for the upload/metadata race patch (no printer or network).
-    python3 ${WORKDIR}/k1os-moonraker-upload-test.py ${S}
+    python3 ${UNPACKDIR}/k1os-moonraker-upload-test.py ${S}
 }
 
 do_install() {
@@ -35,12 +34,12 @@ do_install() {
     cp -R --no-preserve=ownership ${S}/moonraker ${D}${datadir}/moonraker/
     # Without a git checkout Moonraker reads its version from .version
     git -C ${S} describe --tags --always --long > ${D}${datadir}/moonraker/moonraker/.version || \
-        echo "v0.11.0-git${SRCPV}" > ${D}${datadir}/moonraker/moonraker/.version
+        echo "v0.11.0-git" > ${D}${datadir}/moonraker/moonraker/.version
     python3 -m compileall -q -j 0 -s ${D} -p / ${D}${datadir}/moonraker/moonraker || true
 
     install -d ${D}${systemd_system_unitdir} ${D}${sysconfdir}/k1os
-    install -m 0644 ${WORKDIR}/moonraker.service ${D}${systemd_system_unitdir}/
-    install -m 0644 ${WORKDIR}/moonraker.conf ${D}${sysconfdir}/k1os/moonraker.conf
+    install -m 0644 ${UNPACKDIR}/moonraker.service ${D}${systemd_system_unitdir}/
+    install -m 0644 ${UNPACKDIR}/moonraker.conf ${D}${sysconfdir}/k1os/moonraker.conf
 }
 
 FILES:${PN} += "${datadir}/moonraker ${systemd_system_unitdir}"

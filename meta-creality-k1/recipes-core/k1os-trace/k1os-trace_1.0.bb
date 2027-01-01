@@ -8,18 +8,18 @@ LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
 
 SRC_URI = "file://k1os-trace.c file://k1os-trace.service"
-S = "${WORKDIR}"
+S = "${UNPACKDIR}"
 
 inherit systemd
 
 do_compile() {
-    ${CC} ${CFLAGS} -Wall -Wextra -std=gnu11 ${LDFLAGS} -o ${B}/k1os-trace ${WORKDIR}/k1os-trace.c
+    ${CC} ${CFLAGS} -Wall -Wextra -std=gnu11 ${LDFLAGS} -o ${B}/k1os-trace ${UNPACKDIR}/k1os-trace.c
 }
 
 do_install() {
     install -d ${D}${bindir} ${D}${systemd_system_unitdir}
     install -m 0755 ${B}/k1os-trace ${D}${bindir}/k1os-trace
-    install -m 0644 ${WORKDIR}/k1os-trace.service ${D}${systemd_system_unitdir}/
+    install -m 0644 ${UNPACKDIR}/k1os-trace.service ${D}${systemd_system_unitdir}/
 }
 
 SYSTEMD_SERVICE:${PN} = "k1os-trace.service"

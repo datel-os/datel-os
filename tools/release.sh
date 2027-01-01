@@ -24,7 +24,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 RELEASE_DIR="${RELEASE_DIR:-$HERE/release}"
 VOLUME="${VOLUME:-k1yocto-work}"
-DEPLOY=/work/k1-yocto/build/tmp/deploy/images/creality-k1
+DEPLOY=/work/k1-yocto-6.0/build/tmp/deploy/images/creality-k1
 BOARD=CR4CU220812S11
 REPO_URL=https://github.com/datel-os/datel-os
 KERNEL_SLOT=$((8 * 1024 * 1024))      # mmcblk0p5 / p6
@@ -56,11 +56,11 @@ OTA_RELEASE_NAME="datel-os-$TAG.ota.img"
 # source of the commit it was built from (zklippy_git.bb's SRCREV)
 ZKLIPPY_SRC_NAME="datel-os-$TAG-zklippy-src.tar.gz"
 ZKLIPPY_RECIPE="$HERE/meta-creality-k1/recipes-printer/zklippy/zklippy_git.bb"
-ZKLIPPY_MIRROR=/work/k1-yocto/build/downloads/git2/github.com.datel-os.k1-zklippy.git
+ZKLIPPY_MIRROR=/work/k1-yocto-6.0/build/downloads/git2/github.com.datel-os.k1-zklippy.git
 # datel-ui, the touch screen (GPLv3), the same way
 UI_SRC_NAME="datel-os-$TAG-datel-ui-src.tar.gz"
 UI_RECIPE="$HERE/meta-creality-k1/recipes-printer/datel-ui/datel-ui_git.bb"
-UI_MIRROR=/work/k1-yocto/build/downloads/git2/github.com.datel-os.k1-datel-ui.git
+UI_MIRROR=/work/k1-yocto-6.0/build/downloads/git2/github.com.datel-os.k1-datel-ui.git
 KAS_IMAGE=ghcr.io/siemens/kas/kas:4.7
 zklippy_rev() { sed -n 's/^SRCREV = "\([0-9a-f]\{40\}\)"/\1/p' "$ZKLIPPY_RECIPE"; }
 ui_rev() { sed -n 's/^SRCREV_ui = "\([0-9a-f]\{40\}\)"/\1/p' "$UI_RECIPE"; }
@@ -227,7 +227,7 @@ notes() {
     echo "| \`$ROOTFS_NAME\` | the system with zklippy (Kalico's Klipper host ported to Zig) and its own MCU firmware (reflashes all three MCUs on a cold start), squashfs for mmcblk0p7/p8 |"
     echo "| \`$OTA_RELEASE_NAME\` | the same as a package for the Creality updater; rename to \`$OTA_NAME\` before use |"
     echo "| \`$ZKLIPPY_SRC_NAME\` | the source of zklippy $(zklippy_rev | cut -c1-12) as the system runs it (GPL-3.0) |"
-    echo "| \`$UI_SRC_NAME\` | the source of datel-ui $(ui_rev | cut -c1-12), the touch screen, as the system runs it (GPL-3.0; LVGL 9.3 is fetched from its release tarball) |"
+    echo "| \`$UI_SRC_NAME\` | the source of datel-ui $(ui_rev | cut -c1-12), the touch screen, as the system runs it (GPL-3.0; LVGL 9.6 is fetched from its release tarball) |"
     echo "| \`SHA256SUMS\` | checksums of all files |"
     echo
     echo "Installation is described in [docs/INSTALL.md]($REPO_URL/blob/$TAG/docs/INSTALL.md). The package holds only the kernel and the system and is written into the inactive slot; the bootloader, the RTOS and partition \`mmcblk0p9\` are not touched. Datel OS boots in trial mode: until you run \`k1os-slot keep\`, a power cycle brings the previous system back."

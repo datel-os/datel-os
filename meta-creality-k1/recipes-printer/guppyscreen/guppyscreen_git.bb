@@ -11,8 +11,7 @@ SRC_URI = "gitsm://github.com/ballaswag/guppyscreen.git;protocol=https;branch=ma
            file://guppyscreen-vt \
           "
 SRCREV = "07409cb031bbbfc57cd7817ba295e5385e3d5565"
-PV = "0.0.26+git${SRCPV}"
-S = "${WORKDIR}/git"
+PV = "0.0.26+git"
 
 inherit systemd
 
@@ -52,7 +51,7 @@ do_compile() {
 do_install() {
     install -d ${D}${libexecdir}/guppyscreen ${D}${datadir}/guppyscreen ${D}${sysconfdir}/k1os
     install -m 0755 ${S}/build/bin/guppyscreen ${D}${libexecdir}/guppyscreen/guppyscreen
-    install -m 0755 ${WORKDIR}/guppyscreen-vt ${D}${libexecdir}/guppyscreen/guppyscreen-vt
+    install -m 0755 ${UNPACKDIR}/guppyscreen-vt ${D}${libexecdir}/guppyscreen/guppyscreen-vt
     # GuppyScreen reads and rewrites guppyconfig.json next to its binary;
     # the root is read-only, so that file lives on /usr/data.
     ln -sf /usr/data/k1os/guppyscreen/guppyconfig.json ${D}${libexecdir}/guppyscreen/guppyconfig.json
@@ -63,16 +62,20 @@ do_install() {
         ${S}/k1/k1_mods/tmcstatus.py ${S}/k1/k1_mods/calibrate_shaper_config.py \
         ${D}${datadir}/guppyscreen/klipper-extras/
     install -m 0644 ${S}/k1/scripts/guppy_cmd.cfg ${D}${datadir}/guppyscreen/
-    install -m 0644 ${WORKDIR}/guppyconfig.json ${D}${sysconfdir}/k1os/guppyconfig.json
+    install -m 0644 ${UNPACKDIR}/guppyconfig.json ${D}${sysconfdir}/k1os/guppyconfig.json
 
     install -d ${D}${systemd_system_unitdir}
-    install -m 0644 ${WORKDIR}/guppyscreen.service ${D}${systemd_system_unitdir}/
+    install -m 0644 ${UNPACKDIR}/guppyscreen.service ${D}${systemd_system_unitdir}/
 
     # tty1 is the screen, and the screen is GuppyScreen's: no login prompt
     # under the UI. The serial console (ttyS2) and SSH are not touched.
     install -d ${D}${sysconfdir}/systemd/system
     ln -sf /dev/null ${D}${sysconfdir}/systemd/system/getty@tty1.service
+    # The image enables what systemd's preset files name, getty@ among them, and
+    # systemctl ends with an error at a masked unit: take it off that list.
+    install -d ${D}${systemd_unitdir}/system-preset
+    echo "disable getty@.service" > ${D}${systemd_unitdir}/system-preset/20-guppyscreen.preset
 }
 
-FILES:${PN} += "${libexecdir}/guppyscreen ${datadir}/guppyscreen ${systemd_system_unitdir} ${sysconfdir}/systemd/system/getty@tty1.service"
+FILES:${PN} += "${libexecdir}/guppyscreen ${datadir}/guppyscreen ${systemd_system_unitdir} ${sysconfdir}/systemd/system/getty@tty1.service ${systemd_unitdir}/system-preset"
 RDEPENDS:${PN} += "k1os-base python3-core"

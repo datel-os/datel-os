@@ -1,3 +1,5 @@
+Upstream-Status: Pending
+
 --- a/moonraker/components/file_manager/file_manager.py
 +++ b/moonraker/components/file_manager/file_manager.py
 @@ -905,9 +905,32 @@ class FileManager:

@@ -7,17 +7,17 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda
 
 SRC_URI = "file://motd-10-datel file://motd-20-datel file://datel-prompt.sh file://datel-login.sh \
            file://theme/sidebar-logo.svg file://theme/favicon-32x32.png file://theme/favicon-16x16.png"
-S = "${WORKDIR}"
+S = "${UNPACKDIR}"
 
 inherit allarch
 
 do_install() {
-    install -D -m 0755 ${WORKDIR}/motd-10-datel ${D}${nonarch_libdir}/datel/motd/10-datel
-    install -D -m 0755 ${WORKDIR}/motd-20-datel ${D}${nonarch_libdir}/datel/motd/20-datel
-    install -D -m 0644 ${WORKDIR}/datel-prompt.sh ${D}${nonarch_libdir}/datel/prompt.sh
-    install -D -m 0644 ${WORKDIR}/datel-login.sh ${D}${sysconfdir}/profile.d/datel.sh
+    install -D -m 0755 ${UNPACKDIR}/motd-10-datel ${D}${nonarch_libdir}/datel/motd/10-datel
+    install -D -m 0755 ${UNPACKDIR}/motd-20-datel ${D}${nonarch_libdir}/datel/motd/20-datel
+    install -D -m 0644 ${UNPACKDIR}/datel-prompt.sh ${D}${nonarch_libdir}/datel/prompt.sh
+    install -D -m 0644 ${UNPACKDIR}/datel-login.sh ${D}${sysconfdir}/profile.d/datel.sh
     install -d ${D}${datadir}/datel/theme
-    install -m 0644 ${WORKDIR}/theme/sidebar-logo.svg ${WORKDIR}/theme/favicon-32x32.png ${WORKDIR}/theme/favicon-16x16.png ${D}${datadir}/datel/theme/
+    install -m 0644 ${UNPACKDIR}/theme/sidebar-logo.svg ${UNPACKDIR}/theme/favicon-32x32.png ${UNPACKDIR}/theme/favicon-16x16.png ${D}${datadir}/datel/theme/
 }
 
 FILES:${PN} = "${nonarch_libdir}/datel ${sysconfdir}/profile.d ${datadir}/datel"

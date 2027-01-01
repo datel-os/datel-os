@@ -194,3 +194,30 @@ What ran before this release, on 1 January 2027, on the K1, with an image of the
 * The fan watch also against simulated MCUs with the configurations of the K1, K1C and K1 Max.
 
 **Nothing of this has run on a K1C, K1 SE, K1 Max or K1 Max SE with Datel OS.**
+
+## 2.0.0
+
+Version 2.0.0 is 1.10.0 on a new base: every part of the system that had a newer version was moved to it. It also brings three more contributions from peva3.
+* **Yocto 6.0** (wrynose, supported until April 2030) in place of 5.0: Python 3.14, gcc 15, glibc 2.43, systemd 259, OpenSSH 10.3. Python is still built with a profile of what the printer runs.
+* **Mainsail 2.20.0**, a current **Moonraker**, and the screen on **LVGL 9.6.1**. Linux 7.3.11, zklippy and the firmware of the MCUs are those of 1.10.0.
+* **A safety supervisor** (peva3) watches the chamber, the main MCU and the heaters, and warns in the console and with the buzzer. It only warns; turning the heaters off by itself is an option that is off.
+* **Profiles for the chamber** (peva3): the exhaust fan and a heat soak by material, off until turned on. There is no chamber heater; nothing here heats it.
+* **Uploads** (peva3): an upload is answered without waiting for the file's metadata.
+* **On the screen**, a finished print shows the model's picture again, and the number at the bell is no longer cut off.
+
+**If you open the printer under a name of your own, read this.** The new Moonraker refuses a request (401) to a host name it does not know. An IP address, the printer's own name, `*.local` and `*.lan` work as before. Any other name, for example behind a reverse proxy, has to be added in `moonraker.conf`:
+
+```
+[authorization]
+cors_domains:
+    *://printer.example.com
+```
+
+**The configuration is shared by both slots.** After a start of 2.0.0, an older Datel OS in the other slot still works, but its Moonraker warns about the sections `[k1os_safety]` and `[k1os_chamber]`. Moonraker's database keeps its format.
+
+What ran before this release, on 1 January 2027, on the K1, with an image of the same versions under the number 1.10.0:
+* A print of about 17 minutes, complete, without a stall and without an invalid byte from any MCU. During it the mainboard fan was made to count as stopped: the print paused after 4.8 s, the nozzle went off, and `RESUME` went on with it. On the camera the part is whole and flat; one thin string of filament leads from it to where the head parked.
+* The screen during the print, the camera, the timelapse, Mainsail, and the supervisor, which had nothing to warn about.
+* The start showed one failed unit, systemd-networkd's persistent storage, which ran before its directory was there. The network was not affected. The fix is in this release and was not in that image.
+
+**Nothing of this has run on a K1C, K1 SE, K1 Max or K1 Max SE with Datel OS.**

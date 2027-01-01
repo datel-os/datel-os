@@ -1,4 +1,4 @@
-/* Methods of Mainsail 2.19.0's WebRTC camera-streamer player
+/* Methods of Mainsail 2.20.0's WebRTC camera-streamer player
  * (src/components/webcams/streamers/WebrtcCameraStreamer.vue), put by
  * patch-webrtc-player.py in place of the release build's own, from start()
  * to log(), beforeDestroy(), terminate() and restartStream().
@@ -34,6 +34,11 @@ async start() {
 	if (this.gone) return
 	if (!this.expanded) {
 		this.log(`Not expanded, not starting stream`)
+		return
+	}
+	if (!this.webrtcSupported) {
+		this.log(`WebRTC is not supported by this browser`)
+		this.status = `unsupported`
 		return
 	}
 	const session = ++this.streamSession

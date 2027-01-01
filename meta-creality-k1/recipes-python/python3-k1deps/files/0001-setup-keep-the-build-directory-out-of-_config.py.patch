@@ -1,0 +1,25 @@
+From: Datel OS
+Subject: setup: keep the build directory out of _config.py
+
+lmdb/_config.py is installed and named the directory the module was built in.
+py-lmdb 3.0.2 writes relative paths there too; its 3.x versions are not used
+here because of their second file format (see the recipe).
+
+Upstream-Status: Inappropriate [fixed in another way in 3.0.2]
+---
+--- a/setup.py	2027-01-01 22:54:27
++++ b/setup.py	2027-01-01 22:54:27
+@@ -167,7 +167,13 @@
+         ('libraries', libraries),
+     ),))
+ 
++# Only the CFFI variant reads the paths, and it is built from this directory.
++with open('lmdb/_config.py') as fp:
++    config = fp.read().replace(os.path.dirname(os.path.abspath(__file__)) + os.sep, '')
++with open('lmdb/_config.py', 'w') as fp:
++    fp.write(config)
+ 
++
+ if use_cpython:
+     print('py-lmdb: Using CPython extension; override with LMDB_FORCE_CFFI=1.')
+     install_requires = []

@@ -14,8 +14,7 @@ LIC_FILES_CHKSUM = "file://COPYING;md5=1ebbd3e34237af26da5dc08a4e440464"
 # BOARD_FW_VERSION in the data dictionary (versions 224, 228, 223).
 SRC_URI = "git://github.com/datel-os/k1-kalico-firmware.git;protocol=https;branch=feat/nov2026"
 SRCREV = "72b044b313d097ab78ddc4f4ec43ed1313f2e70a"
-PV = "nov2026+git${SRCPV}"
-S = "${WORKDIR}/git"
+PV = "nov2026+git"
 
 DEPENDS = "gcc-arm-none-eabi-native python3-native"
 # Firmware images for the MCUs, not host binaries.

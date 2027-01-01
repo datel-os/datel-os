@@ -16,8 +16,7 @@ SRC_URI = "git://git@github.com/datel-os/k1-zklippy.git;protocol=ssh;branch=main
            file://phase_correction.cfg \
            file://fan_tachometer.cfg"
 SRCREV = "7dec459dedfc7daa54e01c027ede766dd4a0f16f"
-PV = "0.1+git${SRCPV}"
-S = "${WORKDIR}/git"
+PV = "0.1+git"
 
 GIT_SSH_COMMAND = "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
     -o UserKnownHostsFile=${CREALITY_K1_LAYERDIR}/recipes-printer/zklippy/files/github_known_hosts \
@@ -50,14 +49,14 @@ do_install() {
     install -d ${D}${datadir}/klipper ${D}${bindir} ${D}${systemd_system_unitdir}
     install -m 0755 ${B}/out/bin/zklippy ${D}${datadir}/klipper/zklippy
     ln -s ../share/klipper/zklippy ${D}${bindir}/zklippy
-    install -m 0644 ${WORKDIR}/klipper.service ${D}${systemd_system_unitdir}/klipper.service
+    install -m 0644 ${UNPACKDIR}/klipper.service ${D}${systemd_system_unitdir}/klipper.service
     # [phase_correction], included by k1os_kalico.cfg through a wildcard: a
     # Klipper host without the module (an older release in the other slot)
     # does not see it
     install -d ${D}${datadir}/k1os
-    install -m 0644 ${WORKDIR}/phase_correction.cfg ${D}${datadir}/k1os/phase_correction.cfg
+    install -m 0644 ${UNPACKDIR}/phase_correction.cfg ${D}${datadir}/k1os/phase_correction.cfg
     # the fans' tachometers, included by printer.cfg in the same way
-    install -m 0644 ${WORKDIR}/fan_tachometer.cfg ${D}${datadir}/k1os/fan_tachometer.cfg
+    install -m 0644 ${UNPACKDIR}/fan_tachometer.cfg ${D}${datadir}/k1os/fan_tachometer.cfg
 }
 
 FILES:${PN} += "${datadir}/klipper/zklippy ${systemd_system_unitdir} ${datadir}/k1os/phase_correction.cfg ${datadir}/k1os/fan_tachometer.cfg"
