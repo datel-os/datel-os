@@ -1,8 +1,14 @@
 --- a/moonraker/components/file_manager/file_manager.py
 +++ b/moonraker/components/file_manager/file_manager.py
-@@ -914,8 +914,26 @@
+@@ -905,9 +905,32 @@ class FileManager:
+             if e.status_code == 403:
                  raise self.server.error(
                      "File is loaded, upload not permitted", 403)
++        # Datel OS: a second upload of the same name must wait until the first
++        # metadata/object processing finishes, otherwise it overwrites the file
++        # the extractor is reading and its own metadata request is coalesced
++        # into the old pending one.
++        await self.gcode_metadata.wait_for_metadata(upload_info['filename'])
          finfo = await self._process_uploaded_file(upload_info)
 -        await self.gcode_metadata.parse_metadata(
 -            upload_info['filename'], finfo).wait()
@@ -29,9 +35,25 @@
          started: bool = False
          queued: bool = False
          if upload_info['start_print']:
+@@ -2385,6 +2408,15 @@ class MetadataStorage:
+     def is_file_processing(self, fname: str) -> bool:
+         return fname in self.pending_requests
+ 
++    async def wait_for_metadata(self, fname: str) -> None:
++        # Wait until no metadata/object-processing request for this filename is
++        # pending.  The pending entry is removed before its event is set, so a
++        # plain event wait is sufficient; loop in case another request for the
++        # same name is queued while this task was asleep.
++        while fname in self.pending_requests:
++            evt = self.pending_requests[fname][1]
++            await evt.wait()
++
+     def register_gcode_processor(
+         self, name: str, config: Dict[str, Any] | None
+     ) -> None:
 --- a/moonraker/components/file_manager/metadata.py
 +++ b/moonraker/components/file_manager/metadata.py
-@@ -1307,33 +1307,48 @@
+@@ -1307,33 +1307,65 @@ def process_objects(file_path: str, slicer: BaseSlicer) -> bool:
      logger.info(
          f"Performing Object Processing on file: {fname}, sliced by {name}"
      )
@@ -63,8 +85,9 @@
 +    # Write the processed file in the same directory and replace the original
 +    # atomically.  A TemporaryDirectory on /tmp followed by shutil.move() copies
 +    # in place across filesystems, truncating a file a print may be reading.
-+    target_dir = os.path.dirname(os.path.abspath(file_path))
 +    try:
++        before_stat = os.stat(file_path)
++        target_dir = os.path.dirname(os.path.abspath(file_path))
 +        fd, tmp_file = tempfile.mkstemp(
 +            prefix=f".{fname}.", suffix=".tmp", dir=target_dir)
 +    except OSError as e:
@@ -95,7 +118,23 @@
 +            except Exception as e:
 +                logger.info(f"Object processing failed: {e}")
 +                return False
-+        os.chmod(tmp_file, os.stat(file_path).st_mode & 0o7777)
++        try:
++            now_stat = os.stat(file_path)
++        except OSError as e:
++            logger.info(f"Object processing failed: {e}")
++            return False
++        before_id = (before_stat.st_ino, before_stat.st_size,
++                     before_stat.st_mtime_ns)
++        now_id = (now_stat.st_ino, now_stat.st_size, now_stat.st_mtime_ns)
++        if now_id != before_id:
++            # A newer upload or another writer replaced the original while it
++            # was being processed; keep that file and drop our stale result.
++            logger.info(
++                f"Object processing skipped replace: {fname} changed "
++                "while processing"
++            )
++            return False
++        os.chmod(tmp_file, now_stat.st_mode & 0o7777)
 +        os.replace(tmp_file, file_path)
 +    finally:
 +        if os.path.exists(tmp_file):
