@@ -50,6 +50,8 @@ IMAGE_INSTALL += "k1os-metrics"
 IMAGE_INSTALL += "k1os-diagnostics"
 # Opt-in chamber/material profiles (disabled by default).
 IMAGE_INSTALL += "k1os-chamber"
+# Safety supervisor: chamber/MCU/heater/sensor monitoring, alerts and cutout.
+IMAGE_INSTALL += "k1os-safety"
 
 IMAGE_ROOTFS_EXTRA_SPACE = "0"
 

@@ -1,0 +1,640 @@
+#!/usr/bin/env python3
+"""k1os-safety: status and settings of Datel OS's safety supervisor and fans.
+
+Talks to Moonraker's k1os_safety component over the local HTTP API
+(http://127.0.0.1:7125 by default; K1OS_SAFETY_URL overrides it). Settings
+set with "set"/"unset" and "enable"/"disable" while Moonraker is unreachable
+are persisted in /usr/data/k1os/safety.env (K1OS_SAFETY_ENV overrides the
+path) and picked up on the next start or poll.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+from typing import Any, Dict, List, Optional, Tuple
+
+DEFAULT_URL = "http://127.0.0.1:7125"
+DEFAULT_ENV = "/usr/data/k1os/safety.env"
+
+# Must match TUNABLES in k1os_safety.py (the component tests compare them).
+TUNABLES: Dict[str, Dict[str, Any]] = {
+    "enabled": {"kind": "bool", "default": True},
+    "critical_action": {
+        "kind": "choice", "default": "none",
+        "choices": ("none", "heaters_off", "emergency_stop"),
+    },
+    "dry_run": {"kind": "bool", "default": False},
+    "buzzer": {"kind": "bool", "default": True},
+    "console": {"kind": "bool", "default": True},
+    "fan_proxy_hints": {"kind": "bool", "default": True},
+    "poll_interval": {"kind": "float", "default": 1.0, "min": 0.5, "max": 10.0},
+    "chamber_warn": {"kind": "float", "default": 60.0, "min": 20.0, "max": 110.0},
+    "chamber_crit": {"kind": "float", "default": 70.0, "min": 30.0, "max": 120.0},
+    "chamber_hyst": {"kind": "float", "default": 2.0, "min": 0.0, "max": 20.0},
+    "mcu_warn": {"kind": "float", "default": 75.0, "min": 30.0, "max": 115.0},
+    "mcu_crit": {"kind": "float", "default": 85.0, "min": 40.0, "max": 125.0},
+    "mcu_hyst": {"kind": "float", "default": 3.0, "min": 0.0, "max": 20.0},
+    "overshoot_warn": {"kind": "float", "default": 15.0, "min": 2.0, "max": 100.0},
+    "overshoot_crit": {"kind": "float", "default": 25.0, "min": 3.0, "max": 150.0},
+    "overshoot_hyst": {"kind": "float", "default": 3.0, "min": 0.0, "max": 20.0},
+    "overshoot_seconds": {"kind": "float", "default": 3.0, "min": 0.0, "max": 120.0},
+    "overshoot_min_power": {"kind": "float", "default": 0.05, "min": 0.0, "max": 1.0},
+    "overshoot_min_rise": {"kind": "float", "default": 3.0, "min": 0.0, "max": 20.0},
+    "undershoot_delta": {"kind": "float", "default": 20.0, "min": 5.0, "max": 100.0},
+    "undershoot_power": {"kind": "float", "default": 0.9, "min": 0.1, "max": 1.0},
+    "undershoot_seconds": {"kind": "float", "default": 30.0, "min": 5.0, "max": 600.0},
+    "undershoot_min_rise": {"kind": "float", "default": 3.0, "min": 0.0, "max": 50.0},
+    "undershoot_target_extruder": {"kind": "float", "default": 150.0, "min": 50.0, "max": 300.0},
+    "undershoot_target_bed": {"kind": "float", "default": 60.0, "min": 20.0, "max": 120.0},
+    "sensor_fault_seconds": {"kind": "float", "default": 3.0, "min": 0.0, "max": 60.0},
+    "disconnect_warn_seconds": {"kind": "float", "default": 20.0, "min": 0.0, "max": 600.0},
+    "warn_repeat_seconds": {"kind": "float", "default": 300.0, "min": 10.0, "max": 3600.0},
+    "crit_repeat_seconds": {"kind": "float", "default": 300.0, "min": 10.0, "max": 3600.0},
+    "action_cooldown_seconds": {"kind": "float", "default": 15.0, "min": 0.0, "max": 300.0},
+    "heaters_off_fallback_seconds": {"kind": "float", "default": 3.0, "min": 0.0, "max": 60.0},
+    "mcu_stats": {"kind": "bool", "default": True},
+    "mcu_invalid_delta": {"kind": "int", "default": 5, "min": 1, "max": 100000},
+    "mcu_retransmit_delta": {"kind": "int", "default": 100, "min": 1, "max": 10000000},
+    "mcu_hold_seconds": {"kind": "float", "default": 60.0, "min": 5.0, "max": 3600.0},
+    "log_max_bytes": {"kind": "int", "default": 262144, "min": 1024, "max": 16777216},
+}
+
+CROSS_CHECKS = (
+    ("chamber_warn", "chamber_crit"),
+    ("mcu_warn", "mcu_crit"),
+    ("overshoot_warn", "overshoot_crit"),
+)
+
+ENV_HEADER = (
+    "# Datel OS safety overrides (safety.env). One key=value per line; keys not\n"
+    "# listed fall back to [k1os_safety] in moonraker.conf. Written by\n"
+    "# k1os-safety and Moonraker's k1os_safety component.\n"
+)
+ENV_LINE_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$")
+
+OPTIONS: Dict[str, Optional[str]] = {"url": None, "env_file": None}
+
+
+def get_url() -> str:
+    val = OPTIONS.get("url") or os.environ.get("K1OS_SAFETY_URL") or DEFAULT_URL
+    return val.rstrip("/")
+
+
+def get_env_path() -> str:
+    return (OPTIONS.get("env_file") or os.environ.get("K1OS_SAFETY_ENV")
+            or DEFAULT_ENV)
+
+
+def parse_bool(value: Any) -> Optional[bool]:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return bool(value)
+    s = str(value).strip().lower()
+    if s in ("1", "true", "yes", "on", "enabled"):
+        return True
+    if s in ("0", "false", "no", "off", "disabled"):
+        return False
+    return None
+
+
+def coerce_setting(key: str, raw: Any) -> Tuple[bool, Any, str]:
+    spec = TUNABLES[key]
+    kind = spec["kind"]
+    if kind == "bool":
+        val = parse_bool(raw)
+        if val is None:
+            return False, None, f"expected true or false, got {raw!r}"
+        return True, val, ""
+    if kind == "choice":
+        val = str(raw).strip().lower()
+        if val not in spec["choices"]:
+            return False, None, (
+                f"expected one of {', '.join(spec['choices'])}, got {raw!r}")
+        return True, val, ""
+    if isinstance(raw, bool):
+        return False, None, f"expected a number, got {raw!r}"
+    try:
+        num = float(str(raw).strip())
+    except (TypeError, ValueError):
+        return False, None, f"expected a number, got {raw!r}"
+    if not math.isfinite(num):
+        return False, None, f"expected a finite number, got {raw!r}"
+    if kind == "int":
+        if num != int(num):
+            return False, None, f"expected an integer, got {raw!r}"
+        val: Any = int(num)
+    else:
+        val = float(num)
+    lo, hi = spec.get("min"), spec.get("max")
+    if lo is not None and val < lo:
+        return False, None, f"{val} is below the minimum {lo}"
+    if hi is not None and val > hi:
+        return False, None, f"{val} is above the maximum {hi}"
+    return True, val, ""
+
+
+def defaults() -> Dict[str, Any]:
+    return {k: v["default"] for k, v in TUNABLES.items()}
+
+
+def cross_errors(settings: Dict[str, Any]) -> List[str]:
+    errs = []
+    for low, high in CROSS_CHECKS:
+        if settings[high] < settings[low]:
+            errs.append(
+                f"{high} ({settings[high]}) must not be below {low} ({settings[low]})")
+    return errs
+
+
+def parse_env_file(path: str) -> Tuple[Dict[str, str], List[str]]:
+    values: Dict[str, str] = {}
+    errors: List[str] = []
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            text = fh.read()
+    except FileNotFoundError:
+        return values, errors
+    except OSError as exc:
+        return values, [f"{path}: {exc}"]
+    for lineno, raw_line in enumerate(text.splitlines(), 1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        m = ENV_LINE_RE.match(line)
+        if not m:
+            errors.append(f"line {lineno}: expected key=value")
+            continue
+        key = m.group(1).strip().lower()
+        val = m.group(2).strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+            val = val[1:-1]
+        if key not in TUNABLES:
+            errors.append(f"line {lineno}: unknown key {key!r}")
+            continue
+        values[key] = val
+    return values, errors
+
+
+def effective_settings() -> Tuple[Dict[str, Any], List[str]]:
+    base = defaults()
+    raw, errors = parse_env_file(get_env_path())
+    candidate = dict(base)
+    for key, value in raw.items():
+        ok, val, err = coerce_setting(key, value)
+        if ok:
+            candidate[key] = val
+        else:
+            errors.append(f"{key}: {err}; override ignored")
+    bad = cross_errors(candidate)
+    if bad:
+        errors.extend(f"{e}; all overrides ignored" for e in bad)
+        return base, errors
+    return candidate, errors
+
+
+def format_env_value(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, float):
+        if value.is_integer():
+            return str(int(value))
+        return ("%.6f" % value).rstrip("0").rstrip(".")
+    return str(value).strip()
+
+
+def update_env_file(path: str, updates: Dict[str, Any]) -> None:
+    updates_fmt: Dict[str, Optional[str]] = {
+        k: (None if v is None else format_env_value(v)) for k, v in updates.items()
+    }
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except FileNotFoundError:
+        lines = []
+    out: List[str] = []
+    seen = set()
+    for raw_line in lines:
+        line = raw_line.strip()
+        if line and not line.startswith("#"):
+            m = ENV_LINE_RE.match(line)
+            if m and m.group(1).strip().lower() in updates_fmt:
+                key = m.group(1).strip().lower()
+                seen.add(key)
+                val = updates_fmt[key]
+                if val is not None:
+                    out.append(f"{key}={val}")
+                continue
+        out.append(raw_line)
+    for key, val in updates_fmt.items():
+        if key not in seen and val is not None:
+            out.append(f"{key}={val}")
+    dedup: List[str] = []
+    written = set()
+    for line in out:
+        s = line.strip()
+        m = ENV_LINE_RE.match(s) if (s and not s.startswith("#")) else None
+        if m:
+            key = m.group(1).strip().lower()
+            if key in updates_fmt:
+                if key in written:
+                    continue
+                written.add(key)
+        dedup.append(line)
+    body = "\n".join(dedup).rstrip("\n")
+    if not any(l.strip().startswith("#") for l in dedup):
+        body = ENV_HEADER.rstrip("\n") + ("\n" + body if body else "")
+    text = body + "\n"
+    directory = os.path.dirname(os.path.abspath(path))
+    os.makedirs(directory, exist_ok=True)
+    tmp = f"{path}.tmp.{os.getpid()}"
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        try:
+            os.chmod(tmp, 0o644)
+        except OSError:
+            pass
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def request_json(method: str, path: str, timeout: float = 3.0
+                 ) -> Tuple[Optional[Any], str, bool]:
+    """Returns (data, error, offline). offline is True when no HTTP answer."""
+    url = get_url() + path
+    data = b"" if method == "POST" else None
+    req = urllib.request.Request(url, data=data, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            body = resp.read().decode("utf-8", "replace")
+        try:
+            parsed = json.loads(body)
+            # Moonraker wraps endpoint results as {"result": ...}; accept the
+            # unwrapped form too (older test servers return it directly).
+            if isinstance(parsed, dict) and set(parsed) == {"result"}:
+                parsed = parsed["result"]
+            return parsed, "", False
+        except ValueError as exc:
+            return None, f"invalid JSON from Moonraker: {exc}", False
+    except urllib.error.HTTPError as exc:
+        detail = str(exc)
+        try:
+            body = exc.read().decode("utf-8", "replace")
+            parsed = json.loads(body)
+            if isinstance(parsed, dict):
+                err = parsed.get("error")
+                if isinstance(err, dict) and err.get("message"):
+                    detail = str(err["message"])
+                elif err:
+                    detail = str(err)
+        except Exception:
+            pass
+        return None, f"HTTP {exc.code}: {detail}", False
+    except (urllib.error.URLError, OSError, TimeoutError) as exc:
+        return None, f"Moonraker unreachable at {get_url()}: {exc}", True
+
+
+def _fmt_num(value: Any, digits: int = 1, suffix: str = "") -> str:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return "n/a"
+    return f"{value:.{digits}f}{suffix}"
+
+
+def _fmt_percent(value: Any) -> str:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return "n/a"
+    return f"{value * 100:.0f}%"
+
+
+def format_fans(fans: Dict[str, Any]) -> List[str]:
+    lines: List[str] = []
+    commanded = fans.get("commanded") or {}
+    if not commanded:
+        lines.append("Fans: no fan objects reported")
+    else:
+        lines.append("Fans (commanded outputs, rpm where reported by Klipper):")
+        for name in sorted(commanded):
+            fields = commanded[name]
+            if not isinstance(fields, dict):
+                continue
+            if "value" in fields:
+                text = f"value={_fmt_num(fields.get('value'), 3)} ({_fmt_percent(fields.get('value'))})"
+            elif "speed" in fields:
+                text = f"speed={_fmt_num(fields.get('speed'), 3)} ({_fmt_percent(fields.get('speed'))})"
+                if fields.get("target") is not None:
+                    text += f" target={_fmt_num(fields.get('target'), 1, ' C')}"
+                if fields.get("temperature") is not None:
+                    text += f" sensor={_fmt_num(fields.get('temperature'), 1, ' C')}"
+            else:
+                text = ""
+            rpm = fields.get("rpm")
+            if isinstance(rpm, (int, float)) and not isinstance(rpm, bool):
+                text += f" rpm={rpm:.0f}"
+            else:
+                text += " rpm=unavailable"
+            lines.append(f"  {name}: {text.strip()}")
+    return lines
+
+
+def format_status(st: Dict[str, Any]) -> List[str]:
+    enabled = bool(st.get("enabled"))
+    level = st.get("alert_level", "ok")
+    state = st.get("state", "ok")
+    lines = [
+        f"Safety: {state.upper()} (enabled={'yes' if enabled else 'no'}, "
+        f"action={st.get('critical_action')}, dry_run={'yes' if st.get('dry_run') else 'no'})"
+    ]
+    klippy = st.get("klippy") or {}
+    if klippy:
+        lines.append(
+            f"Klipper: {klippy.get('state', 'unknown')} "
+            f"(print_state={st.get('print_state') or 'n/a'})")
+    alerts = st.get("alerts") or []
+    if alerts:
+        lines.append("Active alerts:")
+        for alert in alerts:
+            acked = " [acked]" if alert.get("acked") else ""
+            lines.append(
+                f"  {str(alert.get('level', '')).upper()} {alert.get('id')}: "
+                f"{alert.get('message')} (for {alert.get('since_seconds')} s){acked}")
+    else:
+        lines.append("Active alerts: none")
+    if st.get("latched"):
+        lines.append("Critical latch: active (critical action already taken this episode)")
+    last = st.get("last_action")
+    if isinstance(last, dict):
+        tag = "dry-run" if last.get("dry_run") else ("ok" if last.get("ok") else "FAILED")
+        lines.append(
+            f"Last action: {last.get('action')} [{tag}] {last.get('detail', '')}".rstrip())
+    else:
+        lines.append("Last action: none")
+    sensors = st.get("sensors") or {}
+    ext = sensors.get("extruder") or {}
+    bed = sensors.get("heater_bed") or {}
+    chamber = sensors.get("chamber") or {}
+    mcu = sensors.get("mcu_temp") or {}
+
+    def heater_text(obj: Dict[str, Any]) -> str:
+        if not obj.get("present"):
+            return "absent"
+        return (f"{_fmt_num(obj.get('temperature'), 1, ' C')} / "
+                f"{_fmt_num(obj.get('target'), 1, ' C')} (power {_fmt_percent(obj.get('power'))})")
+
+    lines.append(f"Extruder: {heater_text(ext)}")
+    lines.append(f"Bed: {heater_text(bed)}")
+    lines.append(
+        "Chamber: " + ("absent" if not chamber.get("present")
+                       else _fmt_num(chamber.get("temperature"), 1, " C")))
+    lines.append(
+        "MCU temp: " + ("absent" if not mcu.get("present")
+                        else _fmt_num(mcu.get("temperature"), 1, " C")))
+    fans = st.get("fans") or {}
+    if fans:
+        lines.extend(format_fans(fans))
+    hints = st.get("hints") or []
+    for hint in hints:
+        lines.append(f"Hint: {hint}")
+    settings = st.get("settings") or {}
+    if settings:
+        lines.append(
+            "Limits: chamber {}/{} C, MCU {}/{} C, overshoot +{}/+{} C, "
+            "action {}, repeat {} s".format(
+                settings.get("chamber_warn"), settings.get("chamber_crit"),
+                settings.get("mcu_warn"), settings.get("mcu_crit"),
+                settings.get("overshoot_warn"), settings.get("overshoot_crit"),
+                settings.get("critical_action"), settings.get("warn_repeat_seconds")))
+    if st.get("last_error"):
+        lines.append(f"Last error: {st.get('last_error')}")
+    return lines
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    data, err, offline = request_json("GET", "/server/k1os/safety")
+    if offline:
+        settings, errors = effective_settings()
+        offline_obj = {
+            "online": False, "error": err,
+            "env_file": get_env_path(), "settings": settings,
+            "config_errors": errors,
+        }
+        if args.json:
+            print(json.dumps(offline_obj, indent=2, sort_keys=True))
+            return 0
+        print(f"Moonraker not reachable; showing persisted settings from {get_env_path()}")
+        print(f"  enabled={format_env_value(settings['enabled'])} "
+              f"critical_action={settings['critical_action']} "
+              f"dry_run={format_env_value(settings['dry_run'])} "
+              f"chamber_warn={format_env_value(settings['chamber_warn'])} "
+              f"chamber_crit={format_env_value(settings['chamber_crit'])} "
+              f"mcu_warn={format_env_value(settings['mcu_warn'])} "
+              f"mcu_crit={format_env_value(settings['mcu_crit'])}")
+        for e in errors:
+            print(f"  warning: {e}", file=sys.stderr)
+        return 0
+    if err:
+        print(f"k1os-safety: {err}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(data, indent=2, sort_keys=True))
+    else:
+        print("\n".join(format_status(data)))
+    return 0
+
+
+def cmd_fans(args: argparse.Namespace) -> int:
+    data, err, offline = request_json("GET", "/server/k1os/safety/fans")
+    if data is None:
+        print(f"k1os-safety: {err}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(data, indent=2, sort_keys=True))
+    else:
+        print("\n".join(format_fans(data)))
+    return 0
+
+
+def _post_command(path: str, verb: str) -> Tuple[Optional[Any], str, bool]:
+    return request_json("POST", path)
+
+
+def cmd_ack(args: argparse.Namespace) -> int:
+    data, err, offline = _post_command("/server/k1os/safety/ack", "ack")
+    if data is None:
+        print(f"k1os-safety: {err}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(data, indent=2, sort_keys=True))
+    else:
+        print("\n".join(format_status(data)))
+    return 0
+
+
+def _cmd_toggle(args: argparse.Namespace, enabled: bool) -> int:
+    path = "/server/k1os/safety/enable" if enabled else "/server/k1os/safety/disable"
+    data, err, offline = _post_command(path, "enable" if enabled else "disable")
+    if data is not None:
+        if args.json:
+            print(json.dumps(data, indent=2, sort_keys=True))
+        else:
+            print(f"Safety {'enabled' if enabled else 'disabled'}.")
+        return 0
+    if offline:
+        path_env = get_env_path()
+        try:
+            update_env_file(path_env, {"enabled": bool(enabled)})
+        except OSError as exc:
+            print(f"k1os-safety: cannot write {path_env}: {exc}", file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps({"online": False, "enabled": enabled,
+                              "env_file": path_env}, indent=2, sort_keys=True))
+        else:
+            print(f"Moonraker not reachable; saved enabled="
+                  f"{format_env_value(enabled)} to {path_env} (applies on next start).")
+        return 0
+    print(f"k1os-safety: {err}", file=sys.stderr)
+    return 1
+
+
+def cmd_enable(args: argparse.Namespace) -> int:
+    return _cmd_toggle(args, True)
+
+
+def cmd_disable(args: argparse.Namespace) -> int:
+    return _cmd_toggle(args, False)
+
+
+def cmd_config(args: argparse.Namespace) -> int:
+    settings, errors = effective_settings()
+    if args.json:
+        print(json.dumps({"env_file": get_env_path(), "settings": settings,
+                          "config_errors": errors}, indent=2, sort_keys=True))
+    else:
+        print(f"Effective settings ({get_env_path()} over defaults):")
+        for key in TUNABLES:
+            print(f"{key}={format_env_value(settings[key])}")
+    for e in errors:
+        print(f"k1os-safety: warning: {e}", file=sys.stderr)
+    return 0
+
+
+def cmd_set(args: argparse.Namespace) -> int:
+    key = args.key.strip().lower()
+    raw_value = args.value
+    if raw_value is None:
+        if "=" not in key:
+            print("k1os-safety: set needs KEY VALUE or KEY=VALUE", file=sys.stderr)
+            return 1
+        key, raw_value = key.split("=", 1)
+        key = key.strip().lower()
+    if key not in TUNABLES:
+        print(f"k1os-safety: unknown setting {key!r}; known: "
+              f"{', '.join(TUNABLES)}", file=sys.stderr)
+        return 1
+    ok, val, err = coerce_setting(key, raw_value)
+    if not ok:
+        print(f"k1os-safety: {key}: {err}", file=sys.stderr)
+        return 1
+    settings, _ = effective_settings()
+    settings[key] = val
+    bad = cross_errors(settings)
+    if bad:
+        print("k1os-safety: " + "; ".join(bad), file=sys.stderr)
+        return 1
+    try:
+        update_env_file(get_env_path(), {key: val})
+    except OSError as exc:
+        print(f"k1os-safety: cannot write {get_env_path()}: {exc}", file=sys.stderr)
+        return 1
+    print(f"{key}={format_env_value(val)} saved to {get_env_path()} "
+          f"(the running supervisor reloads within one poll interval)")
+    return 0
+
+
+def cmd_unset(args: argparse.Namespace) -> int:
+    key = args.key.strip().lower()
+    if key not in TUNABLES:
+        print(f"k1os-safety: unknown setting {key!r}", file=sys.stderr)
+        return 1
+    try:
+        update_env_file(get_env_path(), {key: None})
+    except OSError as exc:
+        print(f"k1os-safety: cannot write {get_env_path()}: {exc}", file=sys.stderr)
+        return 1
+    print(f"{key} override removed from {get_env_path()} "
+          f"(default {format_env_value(TUNABLES[key]['default'])})")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="k1os-safety",
+        description="Datel OS safety supervisor and fan status")
+    parser.add_argument("--url", default=None,
+                        help=f"Moonraker base URL (default {DEFAULT_URL})")
+    parser.add_argument("--env-file", default=None,
+                        help=f"safety.env path (default {DEFAULT_ENV})")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("status", help="show supervisor state, alerts and sensors")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_status)
+
+    p = sub.add_parser("fans", help="show commanded fans and tachometer availability")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_fans)
+
+    p = sub.add_parser("ack", help="acknowledge active warnings/alerts")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_ack)
+
+    p = sub.add_parser("enable", help="turn the safety supervisor on (persisted)")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_enable)
+
+    p = sub.add_parser("disable", help="pause the safety supervisor (persisted)")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_disable)
+
+    p = sub.add_parser("config", help="show effective persisted settings")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_config)
+
+    p = sub.add_parser("set", help="persist a setting override in safety.env")
+    p.add_argument("key", help="setting name, or KEY=VALUE")
+    p.add_argument("value", nargs="?", default=None, help="new value")
+    p.set_defaults(func=cmd_set)
+
+    p = sub.add_parser("unset", help="remove a setting override from safety.env")
+    p.add_argument("key")
+    p.set_defaults(func=cmd_unset)
+    return parser
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    OPTIONS["url"] = args.url
+    OPTIONS["env_file"] = args.env_file
+    try:
+        return int(args.func(args))
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
