@@ -360,6 +360,7 @@ class K1osChamber:
             ("k1os_chamber_profile", self.remote_profile),
             ("k1os_chamber_vent", self.remote_vent),
             ("k1os_chamber_prepare", self.remote_prepare),
+            ("k1os_chamber_print_start", self.remote_print_start),
             ("k1os_chamber_soak_begin", self.remote_soak_begin),
             ("k1os_chamber_soak_end", self.remote_soak_end),
         ):
@@ -813,6 +814,39 @@ class K1osChamber:
                 await self._sync_macro_vars_locked()
             return self.status()
 
+    async def print_start(self, material: Optional[Any] = None) -> Dict[str, Any]:
+        """Select the profile for a print start MATERIAL= and apply its policy."""
+        async with self._lock:
+            if not self.enabled:
+                return self.status()
+            requested = str(material).strip() if material is not None else ""
+            if requested:
+                try:
+                    new_profile = resolve_profile(requested, self.profiles, self.aliases)
+                except ValueError as exc:
+                    self.last_error = f"print start material not recognised: {exc}"
+                    logging.warning(f"k1os_chamber: {self.last_error}")
+                    return self.status()
+                if new_profile != self.profile:
+                    self.profile = new_profile
+                    self._persist()
+                    logging.info(
+                        f"k1os_chamber: print start material {requested!r} selected "
+                        f"profile {new_profile}")
+            if not self.available:
+                if self.klippy_ready:
+                    await self._sync_macro_vars_locked()
+                return self.status()
+            try:
+                await self._apply_policy_locked()
+            except Exception as exc:
+                self.fan_ok = False
+                self.last_error = f"chamber fan policy failed: {exc}"
+                logging.warning(f"k1os_chamber: {self.last_error}")
+            if self.klippy_ready:
+                await self._sync_macro_vars_locked()
+            return self.status()
+
     # ----- heat soak -------------------------------------------------------
 
     def _cancel_soak_task(self) -> None:
@@ -1182,6 +1216,15 @@ class K1osChamber:
             await self._console_lines(lines)
         except Exception as exc:
             await self._console_lines([f"Chamber: prepare failed: {exc}"])
+
+    async def remote_print_start(self, material: Optional[Any] = None,
+                                 **kwargs: Any) -> None:
+        try:
+            status = await self.print_start(material)
+            if self.last_error:
+                logging.warning(f"k1os_chamber: {self.last_error}")
+        except Exception as exc:
+            logging.warning(f"k1os_chamber: print start profile failed: {exc}")
 
     async def remote_soak_begin(self, target: Optional[Any] = None,
                                 timeout_s: Optional[Any] = None,

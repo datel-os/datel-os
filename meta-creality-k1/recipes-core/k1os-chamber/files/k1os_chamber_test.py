@@ -354,6 +354,13 @@ def optional_jinja_checks(cfg_sections):
     text, calls, _ = render("_KCHAMBER_START", abs_vars)
     check_true("jinja: start hook sets fan policy when enabled",
                "SET_TEMPERATURE_FAN_TARGET TEMPERATURE_FAN=chamber_fan TARGET=48.0" in text)
+    text, calls, _ = render("_KCHAMBER_START", abs_vars, {"MATERIAL": "abs"})
+    check("jinja: start hook with MATERIAL asks Moonraker for the profile",
+          calls, [("k1os_chamber_print_start", {"material": "ABS"})])
+    check_true("jinja: MATERIAL path does not apply the old fan target directly",
+               "SET_TEMPERATURE_FAN_TARGET" not in text)
+    text, calls, _ = render("_KCHAMBER_START", base, {"MATERIAL": "ABS"})
+    check("jinja: MATERIAL is ignored while chamber feature is off", calls, [])
     text, calls, _ = render("_KCHAMBER_BEFORE_PRINT", base)
     check("jinja: before-print hook is empty when disabled",
           (text.strip(), calls), ("", []))
@@ -376,6 +383,12 @@ def optional_jinja_checks(cfg_sections):
                "_KCHAMBER_SOAK_BEGIN TARGET=40.0 TIMEOUT=600.0" in text and
                text.find("_KCHAMBER_SOAK_BEGIN") < text.find("TEMPERATURE_WAIT")
                < text.find("_KCHAMBER_SOAK_END"))
+    check_true("jinja: ABS soak arms and clears the Klipper hard-timeout timer",
+               "UPDATE_DELAYED_GCODE ID=_KCHAMBER_SOAK_TIMER DURATION=600.0" in text and
+               "UPDATE_DELAYED_GCODE ID=_KCHAMBER_SOAK_TIMER DURATION=0" in text and
+               text.find("UPDATE_DELAYED_GCODE ID=_KCHAMBER_SOAK_TIMER DURATION=600.0")
+               < text.find("TEMPERATURE_WAIT")
+               < text.find("UPDATE_DELAYED_GCODE ID=_KCHAMBER_SOAK_TIMER DURATION=0"))
     _text, begin_calls, _ = render("_KCHAMBER_SOAK_BEGIN", abs_vars,
                                    {"TARGET": "40.0", "TIMEOUT": "600.0"})
     check("jinja: soak begin calls Moonraker with target and timeout", begin_calls,
@@ -518,9 +531,15 @@ def static_checks(mod):
         check_true(f"{name}: no Python template lines",
                    not any(l.lstrip().startswith("!") for l in body.splitlines()))
     start_body = "\n".join(sections["gcode_macro _KCHAMBER_START"])
-    check_true("start hook gated by enabled, available and a working fan policy",
-               "{% if c.enabled and c.available and c.fan_ok %}" in start_body and
+    check_true("start hook gates material selection on enabled",
+               "{% if material and c.enabled %}" in start_body and
+               'action_call_remote_method("k1os_chamber_print_start", material=material)' in start_body)
+    check_true("start hook keeps fallback fan policy gated by enabled/available/fan_ok",
+               "{% elif c.enabled and c.available and c.fan_ok %}" in start_body and
                start_body.count("SET_TEMPERATURE_FAN_TARGET") == 1)
+    timer_body = "\n".join(sections["delayed_gcode _KCHAMBER_SOAK_TIMER"])
+    check_true("soak timer is a Klipper-side HEATER_INTERRUPT",
+               "HEATER_INTERRUPT" in timer_body)
     before_body = "\n".join(sections["gcode_macro _KCHAMBER_BEFORE_PRINT"])
     check_true("before-print hook gated by enabled, available and soak target",
                "{% if c.enabled and c.available and c.soak_target_c|float > 0 %}" in before_body)
@@ -568,7 +587,7 @@ async def component_tests(mod):
         check("disabled: remote methods registered", sorted(srv.methods), sorted([
             "k1os_chamber_status", "k1os_chamber_enable", "k1os_chamber_disable",
             "k1os_chamber_profile", "k1os_chamber_vent", "k1os_chamber_prepare",
-            "k1os_chamber_soak_begin", "k1os_chamber_soak_end"]))
+            "k1os_chamber_print_start", "k1os_chamber_soak_begin", "k1os_chamber_soak_end"]))
         st = await srv.endpoints["/server/k1os/chamber/status"][1](FakeRequest())
         check("disabled: status enabled False", (st["enabled"], st["profile"]), (False, "PLA"))
         check_true("disabled: status line says off", "off" in " ".join(st["lines"]).lower())
@@ -653,6 +672,20 @@ async def component_tests(mod):
               (comp._baseline, comp.profile, k.fan_target), (35.0, "PLA", 30.0))
         st = await call(srv, "/server/k1os/chamber/profile", {"name": "ABS"})
         check("profile back to ABS again", (st["profile"], k.fan_target), ("ABS", 48.0))
+
+        # START_PRINT MATERIAL= selects the profile automatically.
+        await srv.methods["k1os_chamber_print_start"](material="petg")
+        check("print start material: PETG selected and fan target applied",
+              (comp.profile, k.fan_target, k.macro_vars["_KCHAMBER"].get("profile")),
+              ("PETG", 30.0, "PETG"))
+        await srv.methods["k1os_chamber_print_start"](material="bogus")
+        check_true("print start material: unknown material keeps current profile",
+                   comp.profile == "PETG" and k.fan_target == 30.0 and
+                   "not recognised" in (comp.last_error or ""))
+        check("print start material: profile persisted",
+              read_env_simple(env_file).get("profile"), "PETG")
+        st = await call(srv, "/server/k1os/chamber/profile", {"name": "ABS"})
+        check("profile back to ABS after material test", (st["profile"], k.fan_target), ("ABS", 48.0))
 
         err = await expect_http_error(
             srv.endpoints["/server/k1os/chamber/profile"][1](FakeRequest({"name": "BOGUS"})), 400)

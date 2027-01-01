@@ -157,13 +157,16 @@ restore. `CHAMBER_VENT TARGET=<C>` must stay within 0..`fan_target_max`
    both `TARGET=<c>` and `TIMEOUT=<min>` are passed (for example `CHAMBER_HEAT_SOAK
    TARGET=35 TIMEOUT=5` on PLA). `TARGET` above the profile's `chamber_max_c`
    is refused.
-2. Evaluates `_KCHAMBER_SOAK_BEGIN`, `TEMPERATURE_WAIT
-   SENSOR="temperature_sensor chamber_temp" MINIMUM=<target> ALLOW_CANCEL=1`,
-   then `_KCHAMBER_SOAK_END` as separate G-code lines (Klipper renders a
-   macro template before running it, so the begin/end remote calls must be
-   separate macros around the wait). `TEMPERATURE_WAIT` takes the full Klipper
-   config section name of a `temperature_sensor`, quoted because it contains a
-   space.
+2. Evaluates `_KCHAMBER_SOAK_BEGIN`, arms the Klipper-side
+   `[delayed_gcode _KCHAMBER_SOAK_TIMER]` with `UPDATE_DELAYED_GCODE ...
+   DURATION=<timeout>`, runs `TEMPERATURE_WAIT SENSOR="temperature_sensor
+   chamber_temp" MINIMUM=<target> ALLOW_CANCEL=1`, clears the timer and runs
+   `_KCHAMBER_SOAK_END` as separate G-code lines (Klipper renders a macro
+   template before running it, so the begin/end remote calls must be separate
+   macros around the wait). `TEMPERATURE_WAIT` takes the full Klipper config
+   section name of a `temperature_sensor`, quoted because it contains a space.
+   The delayed timer calls `HEATER_INTERRUPT` at the timeout even if Moonraker
+   is restarted or hung, so the wait is bounded on the Klipper side too.
 3. Moonraker's soak task started by `k1os_chamber_soak_begin` polls the
    subscribed chamber temperature. It stops the wait with `HEATER_INTERRUPT`
    (the one command Klipper accepts while `TEMPERATURE_WAIT` holds the G-code
@@ -178,9 +181,10 @@ restore. `CHAMBER_VENT TARGET=<C>` must stay within 0..`fan_target_max`
 4. It is interruptible: `HEATER_INTERRUPT` (or `CHAMBER_DISABLE` /
    `k1os-chamber disable`, which also restores the fan target) ends the wait
    quietly because of `ALLOW_CANCEL=1`, and the start continues. Emergency stop
-   works as always. The timeout is enforced by the Moonraker component; if
-   Moonraker is killed during a wait, `HEATER_INTERRUPT` from the console or
-   `M112` is the way out.
+   works as always. The timeout is enforced both by the Moonraker soak monitor
+   and by the Klipper delayed timer; the over-temperature guard still depends
+   on Moonraker. If Moonraker is killed during a wait, the delayed timer ends
+   the wait at the configured timeout, or send `HEATER_INTERRUPT` / `M112`.
 5. A rejected `soak_begin` (for example a bad target or disabled state) arms a
    0.25 s `HEATER_INTERRUPT` guard so a macro that still reaches
    `TEMPERATURE_WAIT` cannot hang.
@@ -219,16 +223,28 @@ Include the macros once (wildcard is safe too):
 [include /usr/share/k1os/chamber.cfg]
 ```
 
-Two hook lines are needed; both are no-ops when the feature is disabled:
+Two hook lines are needed; both are no-ops when the feature is disabled
+(`k1os-kalico-config` adds them only to unmodified stock macros and leaves
+macros the user has edited alone):
 
 - In **`CX_ROUGH_G28`**, after `M104 S{p.g28_ext_temp}` and before `G28`:
 
   ```gcode
-    _KCHAMBER_START
+  {% if 'gcode_macro _KCHAMBER_START' in printer %}
+    _KCHAMBER_START MATERIAL={params.MATERIAL|default('')}
+  {% endif %}
   ```
 
-  This applies the profile's fan policy as soon as the bed/nozzle targets are
-  set, before homing.
+  Without `MATERIAL` this applies the current profile's fan policy as soon as
+  the bed/nozzle targets are set, before homing. If the slicer's start G-code
+  passes `MATERIAL=<filament>` in `START_PRINT` (for example
+  `START_PRINT EXTRUDER_TEMP=250 BED_TEMP=100 MATERIAL=ABS`), the component
+  selects the matching profile for this print, persists it and applies its fan
+  policy before homing. An unknown material logs a warning and keeps the
+  current profile. `k1os-kalico-config` also adds the `MATERIAL=` pass-through
+  to an unmodified stock `START_PRINT` macro (a custom `START_PRINT` is left
+  alone; add `MATERIAL={params.MATERIAL|default('')}` to its `CX_ROUGH_G28`
+  call by hand).
 
 - In **`CX_PRINT_DRAW_ONE_LINE`**, after the `M190`/`M109` block and before
   `SAVE_GCODE_STATE NAME=_k1os_purge`:
@@ -346,12 +362,14 @@ checks): 257 checks passed, 0 failed; `sh -n k1os-chamber` passed (Git sh);
   `temperature_fan chamber_fan` and `temperature_sensor chamber_temp`. If
   either is missing (for example an open-frame K1SE), nothing is changed and
   status says which object is missing.
-- **Moonraker is required for fan changes, restore and soak timeout/guard.**
-  Klipper macros read synced variables and run `TEMPERATURE_WAIT`, but the
-  timeout, over-temperature interrupt, baseline capture/restore and console
-  status live in the Moonraker component. If Moonraker stops during a soak
-  wait, send `HEATER_INTERRUPT` (or `M112`) to end the wait; the feature can be
-  disabled via CLI offline, with restore deferred to the next component start.
+- **Moonraker is required for material selection, fan changes, restore and
+  the soak over-temperature guard.** Klipper macros read synced variables and
+  run `TEMPERATURE_WAIT`; the Klipper delayed timer bounds a soak timeout even
+  when Moonraker is gone, but the over-temperature interrupt, baseline
+  capture/restore and console status live in the Moonraker component. If
+  Moonraker stops during a soak wait, the timer ends it at the timeout, or send
+  `HEATER_INTERRUPT` / `M112`; the feature can be disabled via CLI offline,
+  with restore deferred to the next component start.
 - **Over-temperature guard aborts the start.** During a soak, exceeding the
   profile's `chamber_max_c` interrupts the wait and `_KCHAMBER_SOAK_END`
   raises a G-code error. A timeout only warns and continues.
@@ -373,15 +391,16 @@ checks): 257 checks passed, 0 failed; `sh -n k1os-chamber` passed (Git sh);
 - **Bed temperature rating.** The K1C bed is rated 100 C; the PC profile
   lists 100-110 C (110 C needs the stock `max_temp` limit raised). Stay within
   what the printer's heater and thermistor configuration allows.
-- **Start hooks are required for automatic behavior.** The orchestrator must
-  add `_KCHAMBER_START` and `_KCHAMBER_BEFORE_PRINT` to
-  `CX_ROUGH_G28` / `CX_PRINT_DRAW_ONE_LINE` as shown above, and include
-  `/usr/share/k1os/chamber.cfg`; without them only manual macros/CLI work.
+- **Start hooks are required for automatic behavior.** The image includes
+  `k1os_kalico.cfg` with `_KCHAMBER_START` and `_KCHAMBER_BEFORE_PRINT` in
+  `CX_ROUGH_G28` / `CX_PRINT_DRAW_ONE_LINE`; existing configurations receive
+  the hooks through `k1os-kalico-config` only when those macros are still the
+  stock ones. A user-modified macro is left alone, so add the hooks by hand if
+  you want automatic print-start behavior on a custom macro.
 - **Tests are host-side.** Hardware behavior (`SET_TEMPERATURE_FAN_TARGET`,
   `TEMPERATURE_WAIT ... ALLOW_CANCEL=1`, `HEATER_INTERRUPT` during a wait,
   macro variable sync) was checked against the extracted Klipper docs and
-  zklippy strings, not run on the printer; hardware validation is left to the
-  orchestrator.
+  zklippy strings, not run on the printer.
 
 ## License and attribution
 

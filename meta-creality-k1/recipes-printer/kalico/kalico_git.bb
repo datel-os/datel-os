@@ -12,6 +12,7 @@ SRC_URI = "git://github.com/pellcorp/kalico.git;protocol=https;branch=nov2026 \
            file://pause_resume.cfg \
            file://k1os-kalico-config \
            file://k1os-kalico-config.service \
+           file://k1os-kalico-config-test.py \
            file://0001-plan-4-s-and-send-steps-3-s-ahead.patch \
            file://0002-load_cell-measure-only-while-the-samples-are-used.patch \
            file://0003-serialhdl-discard-what-arrived-before-the-session.patch"
@@ -44,6 +45,7 @@ do_configure() {
 }
 
 do_compile() {
+    python3 ${WORKDIR}/k1os-kalico-config-test.py ${WORKDIR}/k1os-kalico-config
     cd ${S}/klippy/chelper
     srcs=$(python3 -c 'import re;print(" ".join(re.findall(r"[\x27\"]([A-Za-z0-9_]+\.c)[\x27\"]", re.search(r"SOURCE_FILES = \[(.*?)\]",open("__init__.py").read(),re.S).group(1))))')
     ${CC} ${CFLAGS} ${LDFLAGS} -Wall -O2 -shared -fPIC -flto -fwhole-program -fno-use-linker-plugin \
