@@ -14,11 +14,13 @@ finished after `heaters_off_fallback_seconds` (default 3 s; opt-in action) and h
 still commanded on, it falls back to Klipper's direct `emergency_stop` webhook.
 It never sends motion commands.
 
-Fan tachometer RPM feedback is **not available** on Datel OS: zklippy has no
-`fan_feedback` or generic pulse-counter support, and the open MCU firmware has
-no Creality `fancheck` command. `FAN_STATUS` therefore reports *commanded*
-fan outputs only and never invents RPM. The full investigation is in
-[`docs/FAN-FEEDBACK.md`](../../../docs/FAN-FEEDBACK.md).
+Fan tachometer RPM feedback is **not available**: zklippy has no
+`fan_feedback` or `pulse_counter`/fan tachometer support, and the open MCU
+firmware has no Creality `fancheck` command even though it has Klipper's pulse
+counter. `FAN_STATUS`/`FAN_HEALTH` therefore report *commanded* fan outputs and
+thermal hints only and never invent RPM; a stopped hotend or mainboard fan is
+not noticed by itself. Hardware pins and config warnings are in
+[`docs/KALICO.md`](../../../docs/KALICO.md#fan-speed-feedback).
 
 MIT License, part of Datel OS.
 
@@ -194,14 +196,26 @@ running component reloads within one poll interval. Online `enable`/`disable`
 POST to the component, which persists the change. No shell is invoked and no
 untrusted strings reach Klipper; JSON is produced by `json.dumps`.
 
-## Fan feedback
+## Fan status, API and feedback
 
-See [`docs/FAN-FEEDBACK.md`](../../../docs/FAN-FEEDBACK.md) for the hardware
-pins, what stock Creality's `fan_feedback` did, what the open MCU firmware and
-zklippy contain, why RPM feedback is blocked today, and future options (zklippy
-pulse-counter/fan_feedback port, MCU-side tach watchdog, external tach
-hardware). `FAN_STATUS` reports commanded duties only; no RPM is fabricated
-and no RPM-based fan-failure detection is claimed.
+`FAN_STATUS`, `FAN_HEALTH`, `k1os-safety fans [--json]` and `GET
+/server/k1os/safety/fans` report the commanded fans (`fan0`/`fan1`/`fan2`,
+`heater_fan`/`temperature_fan`/`output_pin` fields as present) with
+`tach_available: false` and `tach_reason` explaining the missing host
+tachometer support; no RPM is fabricated. `fan_proxy_hints` adds only an
+informational chamber-hot/fan-off hint, never an alert or action. Hardware
+tach inputs are hotend `nozzle_mcu:PB4` and mainboard `PC6`; do not add
+`tachometer_pin` or `[fan_feedback]` to `printer.cfg` (zklippy rejects the
+former and the converter removes the latter). Details are in
+[`docs/KALICO.md`](../../../docs/KALICO.md#fan-speed-feedback).
+
+HTTP API (Moonraker, localhost:7125):
+
+- `GET /server/k1os/safety` and `GET /server/k1os/safety/fans` return the
+  current status / commanded fan state as JSON.
+- `POST /server/k1os/safety/ack`, `POST /server/k1os/safety/enable` and
+  `POST /server/k1os/safety/disable` acknowledge or persist enable/disable and
+  return the updated status.
 
 ## Tests
 
@@ -246,4 +260,4 @@ config fragment and recipe install paths. No printer or serial port is touched.
 - Writing `safety.env` requires `/usr/data/k1os` to be writable; the component
   falls back to in-memory enable/disable and logs the write failure.
 - Fan tach feedback remains unavailable until zklippy (and/or the MCU
-  firmware) gains a supported path; see `docs/FAN-FEEDBACK.md`.
+  firmware) gains a supported path; see `docs/KALICO.md#fan-speed-feedback`.

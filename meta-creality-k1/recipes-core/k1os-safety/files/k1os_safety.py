@@ -10,7 +10,7 @@
 #
 # Fan tachometer feedback is not available in zklippy / the open MCU
 # firmware; FAN_STATUS reports commanded outputs only and never invents RPM.
-# See docs/FAN-FEEDBACK.md in the source tree.
+# See docs/KALICO.md#fan-speed-feedback in the source tree.
 #
 # Settings come from [k1os_safety] in moonraker.conf, with overrides persisted
 # in /usr/data/k1os/safety.env (read again on every poll, so edits apply
