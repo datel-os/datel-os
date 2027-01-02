@@ -136,6 +136,65 @@ def take_wipe_pad(printer_cfg, path):
                     for k, v in new.items()])
 
 
+BRUSH_INCLUDE = "/usr/share/k1os/nozzle_brush*.cfg"
+BRUSH_MACROS = ("gcode_macro CX_NOZZLE_CLEAR", "gcode_macro _WIPE_NOZZLE_ON_PAD")
+
+
+def add_brush(stock, path):
+    """Include the scrubbing on the brush where the stock [prtouch_v2] says
+    clr_noz_quick (K1C, K1 SE), with the brush's place and Creality's numbers.
+    The include comes last, because its CX_NOZZLE_CLEAR replaces the pad's. One
+    that is there, also commented out, is left alone, and so is a printer whose
+    owner changed the pad's macros."""
+    if not os.path.exists(path):
+        return
+    text = open(path).read()
+    if BRUSH_INCLUDE in text or not glob.glob(BRUSH_INCLUDE):
+        return
+    opts = {}
+    for name, lines in sections(stock):
+        if name == "prtouch_v2":
+            for l in lines[1:]:
+                m = re.match(r"(clr_\w+)\s*[:=]\s*([^#\s]+)", l)
+                if m:
+                    opts[m.group(1)] = m.group(2)
+    if opts.get("clr_noz_quick", "").lower() not in ("true", "1", "yes", "on"):
+        return
+    try:
+        values = [(new, float(opts[old])) for new, old in (
+            ("x_min", "clr_noz_start_x"), ("x_len", "clr_noz_len_x"),
+            ("y_min", "clr_noz_start_y"), ("y_len", "clr_noz_len_y"))]
+        values += [(new, float(opts.get(old, default))) for new, old, default in (
+            ("depth", "clr_quick_high", 0.7), ("speed", "clr_xy_quick_spd", 100),
+            ("times", "clr_quick_times", 10), ("margin", "clr_quick_react_dis", 5))]
+    except (KeyError, ValueError) as e:
+        print("k1os-kalico-config: the brush's place is not in the stock "
+              "[prtouch_v2] (%s), the nozzle is wiped as on a K1" % e, file=sys.stderr)
+        return
+    shipped = dict((n, "".join(l).strip()) for n, l in sections(open(FRAG).read()))
+    own = dict((n, "".join(l).strip()) for n, l in sections(text))
+    if any(own.get(n) != shipped.get(n) for n in BRUSH_MACROS):
+        print("k1os-kalico-config: the macros that wipe the nozzle were changed "
+              "by user; the brush's are not added")
+        return
+    write_synced(path, text.rstrip("\n") + "\n\n"
+                 "# Added by kalico-config: this printer has a brush behind the bed. Its place\n"
+                 "# and how it is used, from the stock [prtouch_v2] (mm, mm/s). A tap not above\n"
+                 "# min_height means that there is no brush; then the nozzle is wiped as on a K1.\n"
+                 "[gcode_macro _NOZZLE_BRUSH]\n"
+                 + "".join("variable_%s: %g\n" % v for v in values)
+                 + "variable_min_height: 1.6\ngcode:\n\n[include %s]\n" % BRUSH_INCLUDE)
+    print("k1os-kalico-config: %s now scrubs the nozzle on the brush" % path)
+
+
+def stock_printer_cfg():
+    """printer.cfg as it was before the conversion, "" when its backup is gone."""
+    try:
+        return open(os.path.join(open(MARK).read().strip(), "printer.cfg")).read()
+    except OSError:
+        return ""
+
+
 def take_bed(printer_cfg, path):
     """Put the mesh's corners and its number of points from the stock [bed_mesh]
     into k1os_kalico.cfg, and the bed's centre, where ACCURATE_HOME_Z probes. The
@@ -236,6 +295,8 @@ LATER_INCLUDES = (
     ("/usr/share/k1os/safety*.cfg",
      "# Safety supervisor macros: SAFETY_STATUS/ACK/ENABLE/DISABLE and\n"
      "# FAN_STATUS/FAN_HEALTH, handled by Moonraker's k1os_safety component.\n"),
+    ("/usr/share/k1os/filament_change*.cfg",
+     "# M600: pauses the print for a change of the filament.\n"),
 )
 
 
@@ -583,6 +644,7 @@ def main():
         add_override_includes(os.path.join(CFG, "printer.cfg"))
         add_sensor_debounce(os.path.join(CFG, "printer.cfg"))
         move_z_offset(os.path.join(CFG, "k1os_kalico.cfg"), os.path.join(CFG, "printer.cfg"))
+        add_brush(stock_printer_cfg(), os.path.join(CFG, "k1os_kalico.cfg"))
         return 0
     if not os.path.exists(os.path.join(CFG, "printer.cfg")):
         print("k1os-kalico-config: no printer.cfg yet", file=sys.stderr)
@@ -619,6 +681,7 @@ def main():
     add_override_includes(os.path.join(CFG, "printer.cfg"))
     add_sensor_debounce(os.path.join(CFG, "printer.cfg"))
     move_z_offset(os.path.join(CFG, "k1os_kalico.cfg"), os.path.join(CFG, "printer.cfg"))
+    add_brush(stock, os.path.join(CFG, "k1os_kalico.cfg"))
     if "reference_tare_counts" not in open(os.path.join(CFG, "printer.cfg")).read():
         open(TARE_PENDING, "w").close()
     open(MARK, "w").write(bak + "\n")

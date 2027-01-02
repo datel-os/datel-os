@@ -20,11 +20,13 @@ spec = importlib.util.spec_from_loader("k1os_kalico_config", loader)
 mod = importlib.util.module_from_spec(spec)
 loader.exec_module(mod)
 
+CHECKS = 0
 FAILS = 0
 
 
 def check(what, cond, detail=""):
-    global FAILS
+    global CHECKS, FAILS
+    CHECKS += 1
     if cond:
         print("ok   %s" % what)
     else:
@@ -141,6 +143,75 @@ try:
     k, p = moved(other, head)
     check("another section's z_offset is left alone", (k, p) == (other, head))
 
+    # The brush of the K1C and the K1 SE: only where the stock file has it, for a
+    # new and for an earlier conversion, and never over changed macros.
+    stock_k1 = ("[prtouch_v2]  # K1\nclr_noz_start_x: 95\nclr_noz_start_y: 221\n"
+                "clr_noz_len_x: 40\nclr_noz_len_y: 2\n[bed_mesh]\nspeed: 1\n")
+    stock_k1c = ("[prtouch_v2]  # K1\nclr_noz_start_x: 87\nclr_noz_start_y: 225\n"
+                 "clr_noz_len_x: 46\nclr_noz_len_y: 1 # mm\nclr_noz_quick: true\n"
+                 "clr_quick_high:0.7\nclr_xy_quick_spd:100\nclr_quick_times:10\n"
+                 "clr_quick_react_dis:5\n[bed_mesh]\nspeed: 1\n")
+    mod.FRAG = os.path.join(os.path.dirname(SCRIPT), "k1os_kalico.cfg")
+    path = os.path.join(tmp, "brush.cfg")
+
+    def brushed(stock, text=frag):
+        open(path, "w", encoding="utf-8").write(text)
+        mod.add_brush(stock, path)
+        first = open(path, encoding="utf-8").read()
+        mod.add_brush(stock, path)
+        check("add_brush is idempotent", open(path, encoding="utf-8").read() == first)
+        return first
+
+    check("without the file in the image nothing is added", brushed(stock_k1c) == frag)
+    real_glob = mod.glob.glob
+    mod.glob.glob = lambda name: [name]
+    try:
+        check("a K1 keeps its pad", brushed(stock_k1) == frag)
+        check("a lost backup changes nothing", brushed("") == frag)
+        text = brushed(stock_k1c)
+        check("a K1C gets its brush, last in the file", text.startswith(frag.rstrip("\n"))
+              and text.endswith("gcode:\n\n[include /usr/share/k1os/nozzle_brush*.cfg]\n"), text[-700:])
+        for v in ("x_min: 87", "x_len: 46", "y_min: 225", "y_len: 1", "depth: 0.7",
+                  "speed: 100", "times: 10", "margin: 5", "min_height: 1.6"):
+            check("the brush has " + v, "\nvariable_%s\n" % v in text)
+        off = text.replace("[include /usr/share/k1os/nozzle_brush", "#[include /usr/share/k1os/nozzle_brush")
+        check("one commented out stays so", brushed(stock_k1c, off) == off)
+        mine = frag.replace("  G1 X{x + 20} F600\n", "  G1 X{x + 30} F600\n")
+        assert mine != frag
+        check("changed wiping macros are left alone", brushed(stock_k1c, mine) == mine)
+        check("a stock file without the place changes nothing",
+              brushed(stock_k1c.replace("clr_noz_start_x: 87\n", "")) == frag)
+        # an earlier conversion finds the stock file in its backup
+        mod.MARK = os.path.join(tmp, "mark")
+        os.mkdir(os.path.join(tmp, "backup"))
+        open(os.path.join(tmp, "backup", "printer.cfg"), "w", encoding="utf-8").write(stock_k1c)
+        open(mod.MARK, "w", encoding="utf-8").write(os.path.join(tmp, "backup") + "\n")
+        check("the stock file is read from the backup", mod.stock_printer_cfg() == stock_k1c)
+        os.remove(os.path.join(tmp, "backup", "printer.cfg"))
+        check("a backup that is gone is no error", mod.stock_printer_cfg() == "")
+    finally:
+        mod.glob.glob = real_glob
+
+    # M600's file reaches a configuration converted by an older image, once; an
+    # include taken out by hand stays out.
+    line = "[include /usr/share/k1os/filament_change*.cfg]\n"
+    check("the shipped k1os_kalico.cfg includes M600", frag.count(line) == 1)
+    path = os.path.join(tmp, "older.cfg")
+    real_glob = mod.glob.glob
+    mod.glob.glob = lambda name: [name]
+    try:
+        open(path, "w", encoding="utf-8").write(frag.replace(line, ""))
+        mod.add_later_includes(path)
+        mod.add_later_includes(path)
+        text = open(path, encoding="utf-8").read()
+        check("an older one gets it once", text.count(line) == 1, text[-300:])
+        off = frag.replace(line, "#" + line)
+        open(path, "w", encoding="utf-8").write(off)
+        mod.add_later_includes(path)
+        check("one commented out stays so", open(path, encoding="utf-8").read() == off)
+    finally:
+        mod.glob.glob = real_glob
+
     # Missing file is harmless.
     mod.add_chamber_hooks(os.path.join(tmp, "missing.cfg"))
     mod.add_start_print_material(os.path.join(tmp, "missing.cfg"))
@@ -148,5 +219,5 @@ try:
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 
-print("k1os_kalico_config: %d checks, %d failed" % (11, FAILS))
+print("k1os_kalico_config: %d checks, %d failed" % (CHECKS, FAILS))
 sys.exit(1 if FAILS else 0)
