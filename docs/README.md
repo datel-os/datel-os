@@ -28,6 +28,7 @@
 
 | Path | Contents |
 |---|---|
+| `AGENTS.md` | Instructions for AI agents; `CLAUDE.md` includes it for Claude Code |
 | `meta-creality-k1/` | The Yocto layer: machine and distro, kernel recipe with the K1 device tree, printer software, Datel OS services |
 | `kas-creality-k1.yml` | kas configuration of the build |
 | `build.sh` | Builds in Docker |
