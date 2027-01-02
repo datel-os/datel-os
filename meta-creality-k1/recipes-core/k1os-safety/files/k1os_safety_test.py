@@ -529,6 +529,22 @@ def test_engine_mcu_stats() -> None:
     eng3.evaluate(0.0, snap(mcus={"mcu": {"bytes_invalid": 50, "bytes_retransmit": 0}}))
     check("mcu counter reset: no alert",
           eng3.evaluate(1.0, snap(mcus={"mcu": {"bytes_invalid": 0, "bytes_retransmit": 0}})), [])
+    # A healthy link: one message resent now and then never adds up.
+    eng5 = make_engine()
+    eng5.evaluate(0.0, snap(mcus={"mcu": {"bytes_invalid": 0, "bytes_retransmit": 9}}))
+    got = []
+    for i in range(1, 4 * 3600):
+        ret = 9 + 62 * (i // 3600)
+        got += eng5.evaluate(float(i), snap(mcus={"mcu": {"bytes_invalid": i // 3000,
+                                                         "bytes_retransmit": ret}}))
+    check("mcu stats: single resends hours apart stay quiet", got, [])
+    # The nozzle board that restarted on 29 Dec 2026: 151 bytes resent every 5 s.
+    eng6 = make_engine()
+    got = []
+    for i in range(0, 120):
+        got += eng6.evaluate(float(i), snap(mcus={"mcu nozzle_mcu": {
+            "bytes_invalid": 28 * (i // 5), "bytes_retransmit": 151 * (i // 5)}}))
+    check("mcu stats: a board that restarted warns once", types(got), ["raised"])
     # Disabled mcu_stats produces no warnings.
     eng4 = make_engine(mcu_stats=False)
     eng4.evaluate(0.0, snap(mcus={"mcu": {"bytes_invalid": 0, "bytes_retransmit": 0}}))
@@ -663,8 +679,8 @@ class FakeKlippy:
             "print_stats": {"state": "standby"},
             "temperature_sensor chamber_temp": {"temperature": 30.0},
             "temperature_sensor mcu_temp": {"temperature": 45.0},
-            "mcu": {"bytes_invalid": 0, "bytes_retransmit": 0},
-            "mcu nozzle_mcu": {"bytes_invalid": 0, "bytes_retransmit": 0},
+            "mcu": {"last_stats": {"bytes_invalid": 0, "bytes_retransmit": 0}},
+            "mcu nozzle_mcu": {"last_stats": {"bytes_invalid": 0, "bytes_retransmit": 0}},
             "output_pin fan0": {"value": 0.0},
             "output_pin fan1": {"value": 0.0},
             "output_pin fan2": {"value": 0.0},
@@ -1299,6 +1315,23 @@ async def test_component_env_enable_disable() -> None:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+async def test_component_mcu_stats() -> None:
+    """The counters where Klipper reports them, from the query to the alert."""
+    with tempfile.TemporaryDirectory() as tmp:
+        comp = make_component(tmp)
+        no_sound(comp)
+        await comp._refresh_objects()
+        plan = comp._query_plan()
+        check("mcu stats: query asks for last_stats",
+              (plan.get("mcu"), plan.get("mcu nozzle_mcu")), (["last_stats"], ["last_stats"]))
+        full = {"bytes_write": 20531, "bytes_read": 717177, "bytes_retransmit": 63, "bytes_invalid": 0}
+        st = comp._normalize({"mcu": {"last_stats": full}, "mcu nozzle_mcu": {"last_stats": {}}})
+        check("mcu stats: read from last_stats", st["mcus"]["mcu"],
+              {"bytes_invalid": 0.0, "bytes_retransmit": 63.0})
+        check("mcu stats: nothing reported yet", st["mcus"]["mcu nozzle_mcu"],
+              {"bytes_invalid": None, "bytes_retransmit": None})
+
+
 async def test_component_log_rotation() -> None:
     tmp = tempfile.mkdtemp()
     try:
@@ -1642,6 +1675,7 @@ async def main_async() -> None:
     await test_component_critical_and_actions()
     await test_component_events_faults_k1se()
     await test_component_env_enable_disable()
+    await test_component_mcu_stats()
     await test_component_log_rotation()
     await test_cli_online()
 

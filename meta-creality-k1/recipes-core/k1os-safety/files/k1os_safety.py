@@ -445,8 +445,9 @@ class SafetyEngine:
         self._sensor_fault: Dict[str, Dict[str, Optional[float]]] = {
             k: {"since": None} for k in SENSOR_KEYS
         }
-        # mcu name -> {"invalid": baseline, "retransmit": baseline, "last_bad": time}
-        self._mcus: Dict[str, Dict[str, Optional[float]]] = {}
+        # mcu name -> {"samples": [(time, invalid, retransmit), ...] of the
+        # last mcu_hold_seconds, oldest first, "last_bad": time}
+        self._mcus: Dict[str, Dict[str, Any]] = {}
 
     def _active_level(self, alert_id: str) -> Optional[str]:
         alert = self.alerts.get(alert_id)
@@ -897,35 +898,27 @@ class SafetyEngine:
                 ret = _finite(stats.get("bytes_retransmit"))
                 if inv is None and ret is None:
                     continue
-                entry = self._mcus.setdefault(
-                    name, {"invalid": None, "retransmit": None, "last_bad": None})
-                first = entry["invalid"] is None and entry["retransmit"] is None
+                inv = inv or 0.0
+                ret = ret or 0.0
+                entry = self._mcus.setdefault(name, {"samples": [], "last_bad": None})
+                # Only growth within the window counts: a healthy link resends
+                # a message of some 60 bytes now and then, hours apart.
+                samples = [x for x in entry["samples"]
+                           if now - x[0] <= s["mcu_hold_seconds"]]
+                if samples and (inv < samples[-1][1] or ret < samples[-1][2]):
+                    samples = []  # counter reset, new baseline
+                samples.append((now, inv, ret))
+                entry["samples"] = samples
+                d_inv = int(inv - samples[0][1])
+                d_ret = int(ret - samples[0][2])
                 details: List[str] = []
-                value: Any = None
-                if inv is not None:
-                    if entry["invalid"] is None:
-                        entry["invalid"] = inv
-                    elif inv < float(entry["invalid"]):
-                        entry["invalid"] = inv  # counter reset, new baseline
-                    elif inv - float(entry["invalid"]) >= s["mcu_invalid_delta"]:
-                        details.append(
-                            f"{int(inv - float(entry['invalid']))} invalid bytes")
-                        value = int(inv - float(entry["invalid"]))
-                        entry["invalid"] = inv
-                if ret is not None:
-                    if entry["retransmit"] is None:
-                        entry["retransmit"] = ret
-                    elif ret < float(entry["retransmit"]):
-                        entry["retransmit"] = ret
-                    elif ret - float(entry["retransmit"]) >= s["mcu_retransmit_delta"]:
-                        details.append(
-                            f"{int(ret - float(entry['retransmit']))} retransmitted bytes")
-                        if value is None:
-                            value = int(ret - float(entry["retransmit"]))
-                        entry["retransmit"] = ret
-                if first:
-                    continue
+                if d_inv >= s["mcu_invalid_delta"]:
+                    details.append(f"{d_inv} invalid bytes")
+                if d_ret >= s["mcu_retransmit_delta"]:
+                    details.append(f"{d_ret} retransmitted bytes")
                 if details:
+                    value: Any = d_inv if d_inv >= s["mcu_invalid_delta"] else d_ret
+                    entry["samples"] = samples[-1:]  # counted, start over
                     entry["last_bad"] = now
                     msg = f"MCU '{name}' serial statistics: {', '.join(details)}"
                     self._raise(f"mcu_comm:{name}", now, "warning", msg, value, events)
@@ -1239,7 +1232,7 @@ class K1osSafety:
                 plan[obj] = ["temperature"]
         for name in sorted(avail):
             if (name == "mcu" or name.startswith("mcu ")) and name not in plan:
-                plan[name] = ["bytes_invalid", "bytes_retransmit"]
+                plan[name] = ["last_stats"]
         for name, fields in self.fan_objects.items():
             plan[name] = list(fields)
         return plan
@@ -1276,9 +1269,13 @@ class K1osSafety:
         mcus: Dict[str, Dict[str, Any]] = {}
         for name, obj in status.items():
             if (name == "mcu" or name.startswith("mcu ")) and isinstance(obj, dict):
+                # Klipper keeps the link's counters in last_stats.
+                stats = obj.get("last_stats")
+                if not isinstance(stats, dict):
+                    stats = {}
                 mcus[name] = {
-                    "bytes_invalid": num(obj.get("bytes_invalid")),
-                    "bytes_retransmit": num(obj.get("bytes_retransmit")),
+                    "bytes_invalid": num(stats.get("bytes_invalid")),
+                    "bytes_retransmit": num(stats.get("bytes_retransmit")),
                 }
         snap["mcus"] = mcus
         fans: Dict[str, Dict[str, Any]] = {}

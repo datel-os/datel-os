@@ -75,7 +75,7 @@ without restarting Moonraker.
 | `warn_repeat_seconds` / `crit_repeat_seconds` | `300` s | Re-notify interval for unacknowledged active alerts. |
 | `action_cooldown_seconds` | `15` s | Minimum time between critical actions when a new episode starts. |
 | `heaters_off_fallback_seconds` | `3.0` s | `heaters_off` waits this long for queued `TURN_OFF_HEATERS`; if it has not finished and heaters are still commanded on (or state cannot be queried), the direct `emergency_stop` webhook is called. `0` checks immediately; max 60 s. |
-| `mcu_stats`, `mcu_invalid_delta`, `mcu_retransmit_delta`, `mcu_hold_seconds` | `true`, `5`, `100`, `60` s | Optional low-confidence serial warnings; baseline resets on counter reset/reconnect. |
+| `mcu_stats`, `mcu_invalid_delta`, `mcu_retransmit_delta`, `mcu_hold_seconds` | `true`, `5`, `100`, `60` s | Warnings about a bad link to an MCU: the growth of invalid and resent bytes within the last `mcu_hold_seconds`; a counter that starts over is no growth. |
 | `log_max_bytes` | `262144` | Log rotation threshold (one `.1` backup). |
 
 Config-only keys (not overridden in `safety.env`): `beep_cmd`
@@ -123,8 +123,10 @@ offline CLI validates against the built-in defaults.
   action latch are cleared (data is unknown); after reconnect conditions are
   evaluated afresh.
 - **MCU serial** `mcu_comm:<name>` (warning): `bytes_invalid` or
-  `bytes_retransmit` increase by the configured delta since the last baseline.
-  Clears after `mcu_hold_seconds` without a new increase.
+  `bytes_retransmit` in the MCU's `last_stats` grew by the configured delta
+  within `mcu_hold_seconds`. Clears after as long without a new one. Over the
+  logs of a month a healthy link resent single messages of about 60 bytes,
+  hours apart, which stays below it.
 - **Thermal fan hint** (not an alert): when `chamber_high` is active and
   `temperature_fan chamber_fan` / `output_pin fan1` is commanded off, status
   and `FAN_HEALTH` mention it. This is a thermal hint, not proof of a fan
@@ -258,9 +260,8 @@ config fragment and recipe install paths. No printer or serial port is touched.
   room (warning only).
 - **Stuck/undershoot is heuristic and warning-only**; normal heat-up is guarded
   by the rise qualifier, but unusual heater setups may need tuning.
-- **The MCU serial warnings do not work yet.** zklippy reports the two counters
-  in each MCU's `last_stats`, and the supervisor looks for them one level
-  higher, so it never sees them. `k1os-health` and `DIAG_STATUS` show them.
+- **The MCU serial warnings did not work in version 2.0.0**; they looked for the
+  counters in the wrong place.
 - Writing `safety.env` requires `/usr/data/k1os` to be writable; the component
   falls back to in-memory enable/disable and logs the write failure.
 - Fan tach feedback is per fan: hotend/mainboard report rpm only when
