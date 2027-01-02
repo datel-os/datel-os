@@ -192,6 +192,26 @@ try:
     finally:
         mod.glob.glob = real_glob
 
+    # M600's file reaches a configuration converted by an older image, once; an
+    # include taken out by hand stays out.
+    line = "[include /usr/share/k1os/filament_change*.cfg]\n"
+    check("the shipped k1os_kalico.cfg includes M600", frag.count(line) == 1)
+    path = os.path.join(tmp, "older.cfg")
+    real_glob = mod.glob.glob
+    mod.glob.glob = lambda name: [name]
+    try:
+        open(path, "w", encoding="utf-8").write(frag.replace(line, ""))
+        mod.add_later_includes(path)
+        mod.add_later_includes(path)
+        text = open(path, encoding="utf-8").read()
+        check("an older one gets it once", text.count(line) == 1, text[-300:])
+        off = frag.replace(line, "#" + line)
+        open(path, "w", encoding="utf-8").write(off)
+        mod.add_later_includes(path)
+        check("one commented out stays so", open(path, encoding="utf-8").read() == off)
+    finally:
+        mod.glob.glob = real_glob
+
     # Missing file is harmless.
     mod.add_chamber_hooks(os.path.join(tmp, "missing.cfg"))
     mod.add_start_print_material(os.path.join(tmp, "missing.cfg"))
