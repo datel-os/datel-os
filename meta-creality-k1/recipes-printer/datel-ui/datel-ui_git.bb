@@ -4,10 +4,11 @@ home with the print in progress, file grid with thumbnails, control, guided \
 filament loading, calibration, settings with Wi-Fi through wpa_supplicant. \
 One thread over Moonraker's websocket, a typed printer model."
 HOMEPAGE = "https://github.com/datel-os/datel-ui"
-# datel-ui GPL-3.0, LVGL MIT, Montserrat OFL-1.1 (from the LVGL tarball),
+# datel-ui GPL-3.0, LVGL MIT, Montserrat and Source Han Sans OFL-1.1 (from the LVGL tarball),
 # Material Symbols Apache-2.0 (assets/fonts)
 LICENSE = "GPL-3.0-only & MIT & OFL-1.1 & Apache-2.0"
 LIC_FILES_CHKSUM = "file://COPYING;md5=1ebbd3e34237af26da5dc08a4e440464 \
+                    file://assets/fonts/LICENSE-source-han-sans;md5=28010d6596196c21d55c40589bac441f \
                     file://assets/fonts/LICENSE-material-symbols;md5=175792518e4ac015ab6696d16c4f607e \
                     file://${UNPACKDIR}/lvgl-9.6.1/LICENCE.txt;md5=4570b6241b4fced1d1d18eb691a0e083"
 
@@ -30,7 +31,7 @@ SRC_URI[lvgl.sha256sum] = "5ceff62b9d773b9c7b6e4f5ff062433c38283a5cc902ebff31dcc
 # framebuffer that is not shown (no tearing; it needs the kernel's two pages,
 # and with one page it draws as before), a scrolled list in half the time,
 # networks set up for WPA3, and the texts in English and Czech
-SRCREV_ui = "6d2d59f321521dc529c528826ebe42ddd03682da"
+SRCREV_ui = "b22f9dbeb96ab0c5ce0bc79f3588c3b4533a33c0"
 SRCREV_FORMAT = "ui"
 PV = "0.5+git"
 
