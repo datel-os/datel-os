@@ -55,9 +55,9 @@ buzzer: true
 | `beep_cmd` | `/usr/bin/k1os-beep` | Buzzer helper. |
 | `gcodes_dir` | auto | G-code directory. Default: Moonraker `file_manager`'s `gcodes` data folder, normally `/usr/data/k1os/printer_data/gcodes`. Set it explicitly if Klipper's `[virtual_sdcard] path` differs from Moonraker's folder. |
 | `index_layers` | `true` | Index the original file's layers once in a worker thread at print start so checkpoints and status show the layer even when the slicer emits no `SET_PRINT_STATS_INFO`. The index pass only looks at comment markers and `SET_PRINT_STATS_INFO` lines (about a tenth of the work of the scan done at resume time). Set `false` to skip it (resume still finds layers when needed). |
-| `resume_mesh_macro` | `POWERLOSS_RESUME_PREPARE` | Macro called by the resume G-code after `POWERLOSS_RESUME_HOME` to load the saved `default` bed mesh when present. Set empty to omit the call (the macro lives in `powerloss.cfg`; the name has no digits because Klipper ends a command name at the first digit). |
+| `resume_mesh_macro` | `POWERLOSS_RESUME_PREPARE` | Macro called by the resume G-code after `POWERLOSS_RESUME_HOME` to load the saved `default` bed mesh (the same profile used for `MESH_Z`). Set empty to omit the call (the macro lives in `powerloss.cfg`; the name has no digits because Klipper ends a command name at the first digit). |
 | `resume_safe_lift_mm` | `10` | Lift applied with `FORCE_MOVE` before homing X/Y only (clamped so the lifted Z stays below 249 mm). The saved Z is only used for this lift and the safe travel height; home Z at the bed centre is never run on resume. |
-| `resume_probe_margin_mm` | `3` | Minimum clearance in mm from the G-code's extruded XY bounds when choosing the free probe spot inside 5..215 mm. If no point has that clearance, the preamble falls back to the saved-Z coordinate method. |
+| `resume_probe_margin_mm` | `3` | Extra clearance in mm beyond the print-head footprint (32 mm around the nozzle in X, 34 mm in Y) when choosing the probe spot. The spot must also be clear of the start macro's purge line (X5..105, Y5) and inside the bed mesh area from `[bed_mesh]` `mesh_min`/`mesh_max`. If no spot qualifies, or the printer has no `probe` object, resume is refused. |
 | `resume_prime_mm` | `3` | Filament primed in the air at the safe Z before resuming. |
 | `resume_retract_mm` | `1` | Retract after priming. |
 | `resume_purge_x`, `resume_purge_y` | `10`, `10` | XY of the priming spot (at the safe Z above the print). |
@@ -81,7 +81,7 @@ reports results with `RESPOND TYPE=echo MSG="..."` in the Mainsail console.
 | `POWERLOSS_ENABLE` | Datel OS: enable power-loss checkpointing until Moonraker restarts |
 | `POWERLOSS_DISABLE` | Datel OS: disable power-loss checkpointing until Moonraker restarts |
 | `POWERLOSS_CHECKPOINT` | Datel OS: save a power-loss checkpoint of the running print now |
-| `POWERLOSS_RESUME_HOME` | Datel OS internal: lift Z, home X and Y only, then restore the saved Z coordinate with `SET_KINEMATIC_POSITION`; never taps Z at the bed centre |
+| `POWERLOSS_RESUME_HOME` | Datel OS internal: lift Z, home X and Y only, probe Z at the precomputed free spot (`PROBE_X`/`PROBE_Y`), apply the saved mesh height correction (`MESH_Z`) so the centre-based Z reference is restored, and raise to the safe height; never taps Z at the bed centre |
 | `POWERLOSS_RESUME_PREPARE` | Datel OS internal: load the saved `default` bed mesh for a resumed print (no probing; used by the resume file) |
 
 Remote methods registered by the component: `k1os_powerloss_status`,
@@ -267,20 +267,25 @@ into one layer; `;LAYER_CHANGE` layers without numbers are labelled 1..N.
      the last `M104`/`M109`/`M140`/`M190` before the cut. With no temperature
      information at all, no heating commands are emitted.
    - `POWERLOSS_RESUME_HOME Z=<saved_z> LIFT=<resume_safe_lift_mm>
-     PROBE_X=<x> PROBE_Y=<y>`: the helper lifts Z with `FORCE_MOVE` while the
-     axes are unhomed, homes **X and Y only** with `G28 X Y` (never `G28` /
-     `G28 Z`, so the load-cell probe does not tap the middle of the bed where
-     the part may still sit), moves at the lifted height to the free spot
-     outside the G-code's extruded XY bounds (chosen with
-     `resume_probe_margin_mm` clearance inside 5..215 mm), measures Z there
-     with `PROBE SAMPLES=3 HOME=Z`, and raises back to the safe travel height.
-     The saved Z is used only for the lift/safe travel height, not as the Z
-     reference. The helper accounts for the stock `homing_override`'s small
-     `z_safe_g28` lift and clamps the lift below 249 mm. If the file leaves no
-     free spot with the margin (dense print over the whole bed), the
-     `PROBE_X`/`PROBE_Y` arguments are omitted and the macro falls back to the
-     previous saved-Z coordinate method (`SET_KINEMATIC_POSITION`), which can
-     be off by a checkpoint interval.
+     PROBE_X=<x> PROBE_Y=<y> MESH_Z=<z>`: the helper lifts Z with `FORCE_MOVE`
+     while the axes are unhomed, homes **X and Y only** with `G28 X Y` (never
+     `G28` / `G28 Z`, so the load-cell probe does not tap the middle of the bed
+     where the part may still sit), moves at the lifted height to the free
+     spot, probes Z there with `PROBE SAMPLES=3 HOME=Z`, sets the Z coordinate
+     to `MESH_Z` (the saved mesh height at the probed point, restoring the
+     centre-based zero from `ACCURATE_HOME_Z`), and raises to the safe travel
+     height. The free spot is chosen at a bed-mesh grid node whose print-head
+     rectangle (32 mm X, 34 mm Y around the nozzle) has at least
+     `resume_probe_margin_mm` clearance from the G-code's extruded XY bounds
+     (arcs included), the `CX_PRINT_DRAW_ONE_LINE` purge line at X5..105 Y5, and
+     stays inside the `[bed_mesh]` `mesh_min`/`mesh_max` area (so a K1 Max
+     300 mm bed works too). `MESH_Z` comes from the saved `default` bed mesh
+     profile (whose `points` and `mesh_params` are read from Klipper); the
+     saved Z is used only for the lift, never as the Z reference. The helper
+     accounts for the stock `homing_override`'s `z_safe_g28` lift and clamps
+     the travel height below 249 mm. If no free spot qualifies, or the printer
+     has no `probe` object, resume is refused with the reason and no resume
+     file is written.
    - The mesh helper macro `POWERLOSS_RESUME_PREPARE` (loads the saved
      `default` bed mesh if one exists; no probing mid-print), then `G90`,
      `M83`.
@@ -356,12 +361,14 @@ Coverage:
 Read these before relying on a resume for a valuable print.
 
 - **Resume is experimental and manual by default.** It lifts Z, homes X/Y
-  only, then probes Z at a free spot outside the printed bounds (or falls back
-  to the saved Z coordinate when no free spot exists); it assumes the Z axis
-  did not slip while power was off and that the probe spot is genuinely clear
-  of the part and purge lines. Make sure the part is still firmly attached,
-  that the nozzle is clean, and that nothing on the bed has shifted. A cooled
-  part can have warped or detached. Check the first resumed layer carefully.
+  only, then probes Z at a mesh node with print-head clearance from the
+  printed bounds and purge line, correcting the Z reference by the saved mesh
+  height at that point; it refuses to resume when no such spot exists or no
+  probe is configured. It assumes the Z axis did not slip while power was off
+  and that the saved mesh matches the bed at resume time. Make sure the part
+  is still firmly attached, that the nozzle is clean, and that nothing on the
+  bed has shifted. A cooled part can have warped or detached. Check the first
+  resumed layer carefully.
 - **Lost or redone layers.** With Klipper layer stats (`layer_source: stats`)
   the partially printed layer is abandoned and printing restarts at the next
   layer: the topmost partial layer may have a gap. Without layer stats the
@@ -378,12 +385,12 @@ Read these before relying on a resume for a valuable print.
   or fan naming assumptions, `SET_HEATER_TEMPERATURE` tweaks, etc. Speed factor,
   extrusion factor, feedrate, fan speed, absolute/relative XYZ/E, the absolute E
   coordinate, temperatures and the saved `default` bed mesh are restored.
-- **Bed mesh.** The resume does not regenerate a mesh; it probes only the Z
-  reference at the free spot and then the helper macro loads the saved
-  `default` mesh if present (on Datel OS the stock start saves its
-  adaptive/default mesh there); if the mesh was never saved, or the user's
-  start uses another profile name, the resume runs with whatever mesh Klipper
-  currently has loaded (possibly none). `resume_mesh_macro` must be empty if
+- **Bed mesh.** The resume does not regenerate a mesh. It reads the saved
+  `default` profile (`points`/`mesh_params`) from Klipper to choose a mesh
+  node and correct the Z reference by `MESH_Z` there, then the helper macro
+  loads that same `default` profile. On Datel OS the stock start saves its
+  full/adaptive mesh there; if no `default` profile exists, `MESH_Z` is 0 and
+  the resume still probes the free spot. `resume_mesh_macro` must be empty if
   `powerloss.cfg` is not included in the Klipper configuration.
 - **Object exclusion is lost.** Excluded objects are printed again; object
   definitions from the start block are not replayed (`EXCLUDE_OBJECT_START`

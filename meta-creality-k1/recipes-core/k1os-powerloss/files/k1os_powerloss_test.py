@@ -315,6 +315,7 @@ class FakeKlippy:
         "print_stats", "virtual_sdcard", "toolhead", "gcode_move",
         "extruder", "heater_bed", "fan", "display_status",
         "gcode_macro PAUSE", "gcode_macro PRINTER_PARAM",
+        "probe", "bed_mesh", "configfile",
     ]
 
     def __init__(self, gcodes_dir: str) -> None:
@@ -344,6 +345,29 @@ class FakeKlippy:
             "display_status": {"progress": 0.0, "message": ""},
             "gcode_macro PAUSE": {"hotend_temp": 0},
             "gcode_macro PRINTER_PARAM": {"hotend_temp": 0},
+            "probe": {"last_z_result": 0.0},
+            "bed_mesh": {
+                "profiles": {"default": {
+                    "points": [[0.0, 0.0, 0.0, 0.0, 0.0],
+                               [0.0, 0.0, 0.0, 0.0, 0.0],
+                               [0.0, 0.0, 0.0, 0.0, 0.0],
+                               [0.0, 0.0, 0.0, 0.0, 0.0],
+                               [0.0, 0.0, 0.0, 0.0, 0.16]],
+                    "mesh_params": {
+                        "min_x": 5.0, "max_x": 215.0,
+                        "min_y": 5.0, "max_y": 215.0,
+                        "x_count": 5, "y_count": 5,
+                    },
+                }},
+                "profile_name": "", "mesh_min": (0.0, 0.0),
+                "mesh_max": (0.0, 0.0),
+            },
+            "configfile": {
+                "settings": {"bed_mesh": {
+                    "mesh_min": (5.0, 5.0), "mesh_max": (215.0, 215.0),
+                    "probe_count": (5, 5),
+                }},
+            },
         }
 
     async def get_object_list(self) -> List[str]:
@@ -706,7 +730,7 @@ def test_scanner_and_generator(mod: Any) -> None:
         probe_o = mod.choose_probe_xy(scan_o)
         assert probe_o is not None
         assert home_o == [
-            "POWERLOSS_RESUME_HOME Z=0.4 LIFT=10 PROBE_X=%s PROBE_Y=%s"
+            "POWERLOSS_RESUME_HOME Z=0.4 LIFT=10 PROBE_X=%s PROBE_Y=%s MESH_Z=0"
             % (mod._fmt_num(probe_o[0], 3), mod._fmt_num(probe_o[1], 3))], home_o
         assert "PROBE_X=" in home_o[0] and "PROBE_Y=" in home_o[0]
         assert not any(c == "G28" or c.startswith("G28 ") for c in cmds_o)
@@ -803,6 +827,96 @@ def test_scanner_and_generator(mod: Any) -> None:
         assert scan_dense["printed_bounds"] == {
             "min_x": 5.0, "max_x": 215.0, "min_y": 5.0, "max_y": 215.0}
         assert mod.choose_probe_xy(scan_dense) is None
+
+        # A part in the middle: the old pick was X5 Y5, which is on the start
+        # macro's purge line.  The print head must also clear the part.
+        centered = os.path.join(gcodes, "centered.gcode")
+        with open(centered, "w", encoding="utf-8") as handle:
+            handle.write("G90\nM83\nG1 X60 Y60\nG1 X160 Y60 E1\n"
+                         "G1 X160 Y160 E1\nG1 X60 Y160 E1\nG1 X60 Y60 E1\n")
+        scan_centered = mod.scan_gcode(centered, 0)
+        assert scan_centered["printed_bounds"] == {
+            "min_x": 60.0, "max_x": 160.0, "min_y": 60.0, "max_y": 160.0}
+        pick = mod.choose_probe_xy(scan_centered)
+        assert pick is not None and pick != (5.0, 5.0), pick
+        hx, hy = mod.PROBE_HEAD_HALF_X_MM, mod.PROBE_HEAD_HALF_Y_MM
+        head = (pick[0] - hx, pick[1] - hy, pick[0] + hx, pick[1] + hy)
+        assert mod._rect_distance(head, mod.PURGE_LINE_RECT) >= 3.0, (pick, head)
+        assert mod._rect_distance(head, (60.0, 60.0, 160.0, 160.0)) >= 3.0, (pick, head)
+        # A 200 mm centred part leaves no spot clear of the head: refuse.
+        big_part = os.path.join(gcodes, "bigpart.gcode")
+        with open(big_part, "w", encoding="utf-8") as handle:
+            handle.write("G90\nM83\nG1 X10 Y10\nG1 X210 Y10 E1\n"
+                         "G1 X210 Y210 E1\nG1 X10 Y210 E1\nG1 X10 Y10 E1\n")
+        assert mod.choose_probe_xy(mod.scan_gcode(big_part, 0)) is None
+
+        # Uneven mesh, probed at a mesh node: Z correction is the mesh height
+        # at the chosen node, and the resume preamble carries MESH_Z.
+        mesh_points = [[0.22, 0.05, 0.0, -0.03, 0.10],
+                       [0.04, 0.0, 0.0, 0.0, 0.02],
+                       [0.0, 0.0, 0.0, 0.0, 0.0],
+                       [0.01, 0.0, 0.0, 0.0, 0.03],
+                       [-0.05, 0.02, 0.0, 0.06, 0.16]]
+        mesh_profile = {
+            "min_x": 5.0, "max_x": 215.0, "min_y": 5.0, "max_y": 215.0,
+            "x_count": 5, "y_count": 5, "points": mesh_points,
+        }
+        mesh_info = {"area": (5.0, 5.0, 215.0, 215.0), "profile": mesh_profile}
+        mesh_pick = mod.choose_probe_xy(scan_centered, 3.0, mesh_info["area"], mesh_info)
+        assert mesh_pick is not None, mesh_pick
+        node_x = [5.0, 57.5, 110.0, 162.5, 215.0]
+        node_y = [5.0, 57.5, 110.0, 162.5, 215.0]
+        assert mesh_pick[0] in node_x and mesh_pick[1] in node_y, mesh_pick
+        ix = node_x.index(mesh_pick[0]); iy = node_y.index(mesh_pick[1])
+        expected_mesh_z = mesh_points[iy][ix]
+        assert mod.mesh_height_at(mesh_pick[0], mesh_pick[1], mesh_profile) == expected_mesh_z
+        assert mod.mesh_height_at(5.0, 5.0, mesh_profile) == 0.22
+        assert expected_mesh_z != 0.0
+        cp_mesh = base_checkpoint(gcodes, "centered.gcode", FIXTURE_CURA.index("G1 X20 Y20 E2.0"))
+        # checkpoint file/position is only used for layers; use centered file
+        cp_mesh = base_checkpoint(gcodes, "centered.gcode", 0, position={"x": 100.0, "y": 100.0, "z": 0.4})
+        with open(centered, "a", encoding="utf-8") as handle:
+            handle.write(";LAYER:0\nG1 X100 Y100 Z0.4 F3000\nG1 X120 Y100 E2\n")
+        resume_mesh = os.path.join(gcodes, mod.make_resume_filename("centered.gcode"))
+        meta_mesh = mod.generate_resume_file(
+            centered, "centered.gcode", resume_mesh,
+            base_checkpoint(gcodes, "centered.gcode", 0,
+                            position={"x": 100.0, "y": 100.0, "z": 0.4}),
+            {}, mesh_info)
+        cmds_mesh = gcode_commands(resume_lines(resume_mesh))
+        home_mesh = [c for c in cmds_mesh if c.startswith("POWERLOSS_RESUME_HOME ")][0]
+        assert "MESH_Z=%s" % mod._fmt_num(expected_mesh_z, 5) in home_mesh, (home_mesh, expected_mesh_z)
+        assert meta_mesh["preamble"]["probe_mesh_z"] == expected_mesh_z
+        # K1 Max-size mesh bounds (mesh_min/mesh_max from config) are used.
+        big_area = (5.0, 5.0, 295.0, 295.0)
+        big_max_profile = {
+            "min_x": 5.0, "max_x": 295.0, "min_y": 5.0, "max_y": 295.0,
+            "x_count": 5, "y_count": 5,
+            "points": [[0.0] * 5 for _ in range(5)],
+        }
+        big_mesh_info = {"area": big_area, "profile": big_max_profile}
+        max_pick = mod.choose_probe_xy(scan_centered, 3.0, big_area, big_mesh_info)
+        assert max_pick is not None and max(max_pick) > 215.0, max_pick
+        # A resumable file covering the whole mesh leaves no free spot.
+        dense_resume = os.path.join(gcodes, "dense_resume.gcode")
+        with open(dense_resume, "w", encoding="utf-8") as handle:
+            handle.write("G90\nM83\nG1 X5 Y5 Z0.2 F3000\n;LAYER:0\n"
+                         "G1 X5 Y5 E1\nG1 X215 Y5 E2\nG1 X215 Y215 E3\n"
+                         "G1 X5 Y215 E4\n;LAYER:1\nG1 X5 Y5 E5\nG1 X215 Y215 E6\n")
+        # Refuse when no free spot or no probe object; no file is left.
+        for kwargs, needle in (
+                ({"mesh_info": mesh_info}, "no free probe spot"),
+                ({"mesh_info": mesh_info, "probe_available": False}, "probe object")):
+            target = os.path.join(gcodes, "refused.gcode")
+            try:
+                mod.generate_resume_file(dense_resume, "dense_resume.gcode", target,
+                                         base_checkpoint(gcodes, "dense_resume.gcode", 0),
+                                         {}, **kwargs)
+            except mod.ResumeError as exc:
+                assert needle in str(exc), str(exc)
+            else:
+                raise AssertionError("resume should have been refused: %s" % needle)
+            assert not os.path.exists(target)
 
         scan_m = mod.scan_gcode(mixed, 0)
         assert [l["label"] for l in scan_m["layers"]] == [0, 1]
@@ -1252,6 +1366,8 @@ async def test_resume_flow(mod: Any) -> None:
         assert meta["resume_filename"] == resume_name and meta["original_filename"] == "cube.gcode"
         assert meta["cut_offset"] == FIXTURE_CURA.index(";LAYER:3")
         assert meta["resume_count"] == 1
+        assert meta["preamble"]["probe_mesh_z"] == 0.16
+        assert "MESH_Z=0.16" in "\n".join(resume_lines(resume_path))
         assert klippy.scripts[-1] == f'SDCARD_PRINT_FILE FILENAME="{resume_name}"'
         assert sha256(original) == original_hash  # original untouched
         # Klipper accepted the file and started printing it: tracking began
@@ -1383,6 +1499,21 @@ async def test_resume_flow(mod: Any) -> None:
         assert len(klippy3.scripts) == scripts_before  # no new gcode was sent
         assert json.loads(open(comp3.store.path, "r", encoding="utf-8").read())["complete"] is False
         make_fixture(gcodes, "cube.gcode", FIXTURE_CURA)
+
+        # printer without a probe object -> refused, no resume file/G-code
+        klippy3.OBJECTS.remove("probe")
+        scripts_before = len(klippy3.scripts)
+        try:
+            try:
+                await comp3.resume()
+            except mod.PowerLossError as exc:
+                assert "probe object" in str(exc), str(exc)
+            else:
+                raise AssertionError("resume without a probe accepted")
+            assert len(klippy3.scripts) == scripts_before
+            assert [n for n in os.listdir(gcodes) if mod.is_resume_filename(n)] == []
+        finally:
+            klippy3.OBJECTS.append("probe")
 
         # busy printer -> refused, no script sent, checkpoint kept
         klippy3.emit({"print_stats": {"state": "printing", "filename": "someone_else.gcode",
@@ -1746,6 +1877,8 @@ def test_cfg_and_registration(mod: Any, cfg_path: str) -> None:
     assert "SET_KINEMATIC_POSITION Z={saved_z + ns.lift + ns.z_safe} SET_HOMED=z" in home_macro
     assert "PROBE SAMPLES=3 HOME=Z" in home_macro
     assert "G1 X{probe_x} Y{probe_y} F6000" in home_macro
+    assert "SET_KINEMATIC_POSITION Z={mesh_z} SET_HOMED=z" in home_macro
+    assert "action_raise_error" in home_macro
     assert "G28 Z" not in home_macro and "G28\n" not in home_macro
     assert "[gcode_macro POWERLOSS_RESUME_PREPARE]" in cfg
     assert "BED_MESH_PROFILE LOAD=default" in cfg

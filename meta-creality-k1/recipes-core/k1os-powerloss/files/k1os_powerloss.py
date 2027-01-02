@@ -66,6 +66,16 @@ DEFAULT_RESUME_OPTIONS: Dict[str, float] = {
 # Klipper ends a command name at the first digit.
 DEFAULT_MESH_MACRO = "POWERLOSS_RESUME_PREPARE"
 
+# Print-head footprint around the nozzle on the K1 family (Cura's
+# machine_head_with_fans_polygon: X -26..32 mm, Y -32..34 mm).  A probe spot
+# must keep this rectangle, plus probe_margin_mm, clear of the printed area
+# and the start macro's purge line.
+PROBE_HEAD_HALF_X_MM = 32.0
+PROBE_HEAD_HALF_Y_MM = 34.0
+# CX_PRINT_DRAW_ONE_LINE draws its purge from (5, 5) to (105, 5), ~0.5 mm wide.
+PURGE_LINE_RECT = (5.0, 4.75, 105.5, 5.25)
+DEFAULT_PROBE_AREA = (5.0, 5.0, 215.0, 215.0)
+
 # Fields requested from Klipper. Subscriptions are filtered against the
 # object list reported by Klippy, so an optional object that does not exist
 # never breaks the subscription.
@@ -952,46 +962,137 @@ def _valid_xy(position: Any) -> Optional[Tuple[float, float]]:
     return x, y
 
 
-def choose_probe_xy(scan: Dict[str, Any], margin: float = 3.0,
-                    area: Tuple[float, float, float, float] = (5.0, 5.0, 215.0, 215.0)
-                    ) -> Optional[Tuple[float, float]]:
-    """Pick a bed point outside the file's extruded XY bounds.
+def _rect_distance(a: Tuple[float, float, float, float],
+                  b: Tuple[float, float, float, float]) -> float:
+    """Euclidean gap between two axis-aligned rectangles (0 if overlapping)."""
+    dx = max(b[0] - a[2], a[0] - b[2], 0.0)
+    dy = max(b[1] - a[3], a[1] - b[3], 0.0)
+    return math.hypot(dx, dy)
 
-    The point stays inside the probed bed area (5..215 mm on the K1/K1C),
-    maximises clearance from the printed bounds and requires at least
-    ``margin`` mm clearance. Returns None when no such point exists.
+
+def _mesh_grid(profile: Optional[Dict[str, Any]]
+               ) -> Optional[Tuple[List[Tuple[float, float, float]], Tuple[float, float, float, float]]]:
+    if not isinstance(profile, dict):
+        return None
+    try:
+        x_count = int(profile["x_count"])
+        y_count = int(profile["y_count"])
+        min_x = float(profile["min_x"])
+        max_x = float(profile["max_x"])
+        min_y = float(profile["min_y"])
+        max_y = float(profile["max_y"])
+        points = profile["points"]
+        if (x_count < 2 or y_count < 2 or len(points) != y_count
+                or any(len(row) != x_count for row in points)):
+            return None
+        nodes: List[Tuple[float, float, float]] = []
+        for iy in range(y_count):
+            y = min_y + (max_y - min_y) * iy / (y_count - 1)
+            for ix in range(x_count):
+                x = min_x + (max_x - min_x) * ix / (x_count - 1)
+                nodes.append((round(x, 3), round(y, 3), float(points[iy][ix])))
+        return nodes, (min_x, min_y, max_x, max_y)
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def mesh_height_at(x: float, y: float, profile: Optional[Dict[str, Any]]) -> float:
+    """Bed mesh height at (x, y) from the print's saved mesh profile."""
+    if not isinstance(profile, dict):
+        return 0.0
+    try:
+        x_count = int(profile["x_count"])
+        y_count = int(profile["y_count"])
+        min_x = float(profile["min_x"])
+        max_x = float(profile["max_x"])
+        min_y = float(profile["min_y"])
+        max_y = float(profile["max_y"])
+        points = profile["points"]
+        if (x_count < 2 or y_count < 2 or len(points) != y_count
+                or any(len(row) != x_count for row in points)):
+            return 0.0
+        if max_x == min_x or max_y == min_y:
+            return 0.0
+        fx = (x - min_x) / (max_x - min_x) * (x_count - 1)
+        fy = (y - min_y) / (max_y - min_y) * (y_count - 1)
+        fx = _clamp(fx, 0.0, x_count - 1.0)
+        fy = _clamp(fy, 0.0, y_count - 1.0)
+        ix = min(int(math.floor(fx)), x_count - 2)
+        iy = min(int(math.floor(fy)), y_count - 2)
+        tx = fx - ix
+        ty = fy - iy
+        z00 = float(points[iy][ix])
+        z10 = float(points[iy][ix + 1])
+        z01 = float(points[iy + 1][ix])
+        z11 = float(points[iy + 1][ix + 1])
+        return (z00 * (1.0 - tx) * (1.0 - ty)
+                + z10 * tx * (1.0 - ty)
+                + z01 * (1.0 - tx) * ty
+                + z11 * tx * ty)
+    except (KeyError, TypeError, ValueError, IndexError):
+        return 0.0
+
+
+def choose_probe_xy(scan: Dict[str, Any], margin: float = 3.0,
+                    area: Tuple[float, float, float, float] = DEFAULT_PROBE_AREA,
+                    mesh_info: Optional[Dict[str, Any]] = None,
+                    head_half_x: float = PROBE_HEAD_HALF_X_MM,
+                    head_half_y: float = PROBE_HEAD_HALF_Y_MM
+                    ) -> Optional[Tuple[float, float]]:
+    """Pick a bed point whose print head is clear of printed plastic.
+
+    Candidates are the bed-mesh grid nodes when the saved mesh profile is
+    known (so the mesh height at the chosen point is exact), otherwise a 5 mm
+    grid inside ``area``.  ``area`` comes from [bed_mesh] mesh_min/mesh_max.
+    The print-head rectangle around the nozzle, plus ``margin`` mm, must stay
+    clear of the file's extruded XY bounds (and its arcs), the start macro's
+    purge line, and the bed-mesh region must be respected.  Returns None when
+    no point qualifies; the caller refuses the resume in that case.
     """
     min_x, min_y, max_x, max_y = area
-    bounds = scan.get("printed_bounds")
+    if mesh_info:
+        a = mesh_info.get("area")
+        if isinstance(a, (list, tuple)) and len(a) == 4:
+            min_x, min_y, max_x, max_y = (float(v) for v in a)
     margin = max(0.0, float(margin))
+    profile = mesh_info.get("profile") if isinstance(mesh_info, dict) else None
+    grid = _mesh_grid(profile)
+    if grid is not None:
+        candidates = [(x, y) for x, y, _z in grid[0]]
+    else:
+        candidates = []
+        nx = int(round((max_x - min_x) / 5.0))
+        ny = int(round((max_y - min_y) / 5.0))
+        for iy in range(ny + 1):
+            y = min_y + (max_y - min_y) * iy / ny if ny else min_y
+            for ix in range(nx + 1):
+                x = min_x + (max_x - min_x) * ix / nx if nx else min_x
+                candidates.append((round(x, 3), round(y, 3)))
+    obstacles: List[Tuple[float, float, float, float]] = [PURGE_LINE_RECT]
+    bounds = scan.get("printed_bounds")
+    if isinstance(bounds, dict):
+        obstacles.append((float(bounds["min_x"]), float(bounds["min_y"]),
+                          float(bounds["max_x"]), float(bounds["max_y"])))
     best: Optional[Tuple[float, float]] = None
     best_clear = -1.0
-    # Include corners/edges and a 5 mm grid.
-    nx = int(round((max_x - min_x) / 5.0))
-    ny = int(round((max_y - min_y) / 5.0))
-    for iy in range(ny + 1):
-        y = min_y + (max_y - min_y) * iy / ny if ny else min_y
-        for ix in range(nx + 1):
-            x = min_x + (max_x - min_x) * ix / nx if nx else min_x
-            if bounds is None:
-                clear = 1000.0
-            else:
-                dx = max(float(bounds["min_x"]) - x, 0.0,
-                         x - float(bounds["max_x"]))
-                dy = max(float(bounds["min_y"]) - y, 0.0,
-                         y - float(bounds["max_y"]))
-                clear = math.hypot(dx, dy)
-            if clear > best_clear + 1e-9:
-                best_clear = clear
-                best = (round(x, 3), round(y, 3))
-    if best is None or best_clear <= 0.0 or best_clear < margin:
+    for x, y in candidates:
+        if not (min_x <= x <= max_x and min_y <= y <= max_y):
+            continue
+        head = (x - head_half_x, y - head_half_y,
+                x + head_half_x, y + head_half_y)
+        clear = min((_rect_distance(head, obs) for obs in obstacles),
+                    default=1000.0)
+        if clear > best_clear + 1e-9:
+            best_clear = clear
+            best = (round(x, 3), round(y, 3))
+    if best is None or best_clear < max(margin, 1e-6):
         return None
     return best
 
-
 def build_resume_preamble(plan: Dict[str, Any], checkpoint: Dict[str, Any],
                           options: Dict[str, float],
-                          probe_xy: Optional[Tuple[float, float]] = None
+                          probe_xy: Optional[Tuple[float, float]] = None,
+                          mesh_z: float = 0.0
                           ) -> Tuple[List[str], Dict[str, Any]]:
     """G-code preamble: heat, home, prime at a safe height, restore state.
 
@@ -1055,7 +1156,8 @@ def build_resume_preamble(plan: Dict[str, Any], checkpoint: Dict[str, Any],
     home = f"POWERLOSS_RESUME_HOME Z={_fmt_num(saved_z, 3)} LIFT={_fmt_num(safe_lift, 1)}"
     if probe_xy is not None:
         home += (f" PROBE_X={_fmt_num(probe_xy[0], 3)}"
-                 f" PROBE_Y={_fmt_num(probe_xy[1], 3)}")
+                 f" PROBE_Y={_fmt_num(probe_xy[1], 3)}"
+                 f" MESH_Z={_fmt_num(mesh_z, 5)}")
     lines.append(home)
     if mesh_macro:
         # Load the saved "default" mesh if there is one (no probing here).
@@ -1109,6 +1211,7 @@ def build_resume_preamble(plan: Dict[str, Any], checkpoint: Dict[str, Any],
         "safe_lift": safe_lift,
         "home_macro": "POWERLOSS_RESUME_HOME",
         "probe_xy": [probe_xy[0], probe_xy[1]] if probe_xy else None,
+        "probe_mesh_z": mesh_z,
         "xy": [xy[0], xy[1]] if xy else None,
         "mesh_macro": mesh_macro,
     }
@@ -1131,7 +1234,9 @@ def validate_preamble_lines(lines: List[str]) -> None:
 
 def generate_resume_file(original_path: str, original_filename: str, resume_path: str,
                          checkpoint: Dict[str, Any],
-                         options: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
+                         options: Optional[Dict[str, float]] = None,
+                         mesh_info: Optional[Dict[str, Any]] = None,
+                         probe_available: bool = True) -> Dict[str, Any]:
     """Build the resume G-code file atomically and return its metadata.
 
     Blocking (file I/O and scanning); the Moonraker component runs it in a
@@ -1156,13 +1261,33 @@ def generate_resume_file(original_path: str, original_filename: str, resume_path
     if file_size <= 0:
         raise ResumeError(f"original G-code file is empty: {original_filename}")
 
+    if not probe_available:
+        raise ResumeError(
+            "resume needs a probe object to measure Z at a free spot; "
+            "this printer has no probe configured")
     scan = scan_gcode(original_path, int(_finite(checkpoint.get("file_position"), 0.0) or 0.0))
     plan = choose_cut(scan, checkpoint)
     if len(plan["layer_inserts"]) > _LAYER_INSERT_LIMIT:
         raise ResumeError("too many layers to build a resume file")
     probe_margin = _clamp(_finite(opts.get("probe_margin_mm"), 3.0) or 3.0, 0.0, 100.0)
-    probe_xy = choose_probe_xy(scan, probe_margin)
-    preamble, info = build_resume_preamble(plan, checkpoint, opts, probe_xy)
+    area: Tuple[float, float, float, float] = DEFAULT_PROBE_AREA
+    profile: Optional[Dict[str, Any]] = None
+    if isinstance(mesh_info, dict):
+        a = mesh_info.get("area")
+        if isinstance(a, (list, tuple)) and len(a) == 4:
+            vals = [_finite(v) for v in a]
+            if all(v is not None for v in vals):
+                area = (float(vals[0]), float(vals[1]), float(vals[2]), float(vals[3]))
+        if isinstance(mesh_info.get("profile"), dict):
+            profile = mesh_info["profile"]
+    probe_xy = choose_probe_xy(scan, probe_margin, area, mesh_info)
+    if probe_xy is None:
+        raise ResumeError(
+            "no free probe spot with the print head clear of the printed area "
+            "and purge line inside the bed mesh; move the part or discard the "
+            "print instead of resuming")
+    mesh_z = mesh_height_at(probe_xy[0], probe_xy[1], profile)
+    preamble, info = build_resume_preamble(plan, checkpoint, opts, probe_xy, mesh_z)
     validate_preamble_lines(preamble)
     total_layer = plan["total_layer"]
     now = time.time()
@@ -2119,6 +2244,75 @@ class K1osPowerLoss:
 
     # -- resume ------------------------------------------------------------
 
+    @staticmethod
+    def _parse_pair(value: Any) -> Optional[Tuple[float, float]]:
+        if isinstance(value, str):
+            parts = value.replace(" ", "").split(",")
+            if len(parts) == 2:
+                x, y = _finite(parts[0]), _finite(parts[1])
+                if x is not None and y is not None:
+                    return x, y
+            return None
+        if isinstance(value, (list, tuple)) and len(value) == 2:
+            x, y = _finite(value[0]), _finite(value[1])
+            if x is not None and y is not None:
+                return x, y
+        return None
+
+    async def _query_mesh_context(self, kapis: Any) -> Dict[str, Any]:
+        """Read mesh bounds and the saved default profile for Z correction."""
+        result: Any = None
+        try:
+            result = await kapis.query_objects({
+                "bed_mesh": ["profiles", "profile_name", "mesh_min", "mesh_max"],
+                "configfile": ["settings"],
+            })
+        except Exception as exc:
+            logging.info(f"{LOG_PREFIX}: bed mesh query unavailable: {exc}")
+        area: Optional[Tuple[float, float, float, float]] = None
+        profile_out: Optional[Dict[str, Any]] = None
+        if isinstance(result, dict):
+            bm = result.get("bed_mesh") if isinstance(result.get("bed_mesh"), dict) else {}
+            profiles = bm.get("profiles") if isinstance(bm.get("profiles"), dict) else {}
+            default = profiles.get("default") if isinstance(profiles.get("default"), dict) else None
+            if isinstance(default, dict):
+                params = default.get("mesh_params") if isinstance(default.get("mesh_params"), dict) else {}
+                try:
+                    profile_out = {
+                        "min_x": float(params["min_x"]),
+                        "max_x": float(params["max_x"]),
+                        "min_y": float(params["min_y"]),
+                        "max_y": float(params["max_y"]),
+                        "x_count": int(params["x_count"]),
+                        "y_count": int(params["y_count"]),
+                        "points": default.get("points"),
+                    }
+                    area = (profile_out["min_x"], profile_out["min_y"],
+                            profile_out["max_x"], profile_out["max_y"])
+                except (KeyError, TypeError, ValueError):
+                    profile_out = None
+            if area is None:
+                cf = result.get("configfile") if isinstance(result.get("configfile"), dict) else {}
+                settings = cf.get("settings") if isinstance(cf.get("settings"), dict) else {}
+                bed_cfg = settings.get("bed_mesh") if isinstance(settings.get("bed_mesh"), dict) else {}
+                lo = self._parse_pair(bed_cfg.get("mesh_min"))
+                hi = self._parse_pair(bed_cfg.get("mesh_max"))
+                if lo is not None and hi is not None and hi[0] > lo[0] and hi[1] > lo[1]:
+                    area = (lo[0], lo[1], hi[0], hi[1])
+        if area is None:
+            bm_min = None
+            if isinstance(result, dict) and isinstance(result.get("bed_mesh"), dict):
+                bm_min = self._parse_pair(result["bed_mesh"].get("mesh_min"))
+                bm_max = self._parse_pair(result["bed_mesh"].get("mesh_max"))
+                if bm_min and bm_max and bm_max[0] > bm_min[0]:
+                    area = (bm_min[0], bm_min[1], bm_max[0], bm_max[1])
+        if area is None:
+            area = DEFAULT_PROBE_AREA
+        info: Dict[str, Any] = {"area": area}
+        if profile_out is not None:
+            info["profile"] = profile_out
+        return info
+
     async def _query_state(self, kapis: Any) -> Dict[str, Any]:
         try:
             result = await kapis.query_objects({
@@ -2219,8 +2413,21 @@ class K1osPowerLoss:
                 self.store.clear_resume_meta()
             except Exception:
                 pass
+        klipper_objects: set = set()
+        try:
+            listed = await kapis.get_object_list()
+            klipper_objects = {str(o) for o in listed}
+        except Exception as exc:
+            raise PowerLossError(f"cannot list Klipper objects: {exc}")
+        probe_available = "probe" in klipper_objects
+        if not probe_available:
+            raise PowerLossError(
+                "resume needs a probe object to measure Z at a free spot; "
+                "this printer has no probe configured")
+        mesh_info = await self._query_mesh_context(kapis)
         meta = await asyncio.to_thread(
-            generate_resume_file, original_path, original, resume_path, cp, self.resume_options)
+            generate_resume_file, original_path, original, resume_path, cp,
+            self.resume_options, mesh_info, probe_available)
         meta["resume_filename"] = resume_name
         try:
             await asyncio.to_thread(self.store.save_resume_meta, meta)
