@@ -246,3 +246,22 @@ Version 2.1.0 is 2.0.0 with a screen that speaks 13 languages and knows the time
 What ran before this release, on 2 January 2027, on the K1, with an image of the same sources under the number 2.0.0: it started from slot 2, 24 of 24 release checks passed, and the screen came up in the chosen language and time zone. The languages, the time zone and the setup guide were gone through with simulated touches, without the self-check. **No print has run on this version**, and the guide's firmware restart was seen only in the simulator.
 
 **Nothing of this has run on a K1C, K1 SE, K1 Max or K1 Max SE with Datel OS.**
+
+## 2.2.0
+
+Version 2.2.0 is 2.1.0 with the G-code in 3D on the screen, the Z offset saved by a tap, and the filament change a slicer puts into a print. Kernel, zklippy and the firmware of the MCUs are those of 2.1.0.
+
+* **The print in 3D on Home.** The print card shows the model, drawn from its G-code: what is printed in the accent colour, the rest grey. It took the place of the ring of progress. The slicer's picture stays when the file cannot be read or less than 64 MB of memory is free.
+* **A 3D preview of any file**, opened from its details or by the model on Home: a finger turns it, buttons zoom, a slider picks the layer, and during its print the unprinted part can be hidden. Of a very long file only the beginning is shown.
+* **Save the Z offset**: when a print has ended and the Z offset was changed during it, the screen offers to keep it for all prints. Klipper restarts for that. The probe's `z_offset` moved to the part of `printer.cfg` that Klipper writes, where `SAVE_CONFIG` can change it; the value stays.
+* **M600**, the filament change a slicer puts into a print, pauses and offers Unload, Load and Resume. Before, it was an unknown command and the print went on. An `M600` of your own takes its place.
+* **K1C and K1 SE**: the nozzle is scrubbed on the brush these printers have, in place of five slow strokes over it. It is on by default there. A `#` before the include of `nozzle_brush` in `k1os_kalico.cfg` switches it off.
+* **A Grafana dashboard** for the Prometheus metrics is in the [documentation](DIAGNOSTICS.md#prometheus-metrics), and the bootloader's source has a repository of its own. No image contains the bootloader.
+
+What ran before this release, on 2 January 2027, on the K1:
+* The new screen on 2.1.0 during a real print, a 31 MB file of 4 h 18 min: read in 3.7 s, a picture on Home in 0.2 to 0.4 s, 43 ms a picture while a finger turned the model. The steps stayed 3.9 s or more ahead, without a stall. When this was written, a fifth of the print was done.
+* The Z offset was saved with simulated touches, without a print, and put back.
+
+**Not tried:** M600 and the brush have run in simulation only, on no printer. A file of 100 MB in the preview. **With a K1C or a K1 SE, watch the first start of a print with a hand at the power switch:** how stiff and how high the real brush is was guessed.
+
+**Nothing of this has run on a K1C, K1 SE, K1 Max or K1 Max SE with Datel OS.**

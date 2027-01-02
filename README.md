@@ -9,7 +9,7 @@ Website: **[datel-os.github.io/datel-os](https://datel-os.github.io/datel-os/)**
 ## Features
 
 - **A current system built from source:** Linux 7.3 ([datel-os/datel-linux](https://github.com/datel-os/datel-linux)), Klipper with open firmware on all three microcontrollers, Moonraker and Mainsail. The Klipper host is zklippy, one native program.
-- **Touch screen** of its own, datel-ui: printing, temperatures, files with thumbnails, filament loading, calibration, Wi-Fi and settings.
+- **Touch screen** of its own, datel-ui: the print in 3D as far as it is done, a 3D preview of any G-code file, temperatures, filament loading, calibration, Wi-Fi and settings, in 13 languages.
 - **First-start guide** that connects the network, levels the bed, calibrates the input shaper and tunes the nozzle, in about 11 minutes.
 - **Camera** as snapshots and low-latency WebRTC video from the hardware encoder, in Mainsail and OrcaSlicer; [timelapse](docs/CAMERA.md) and a [Twitch stream](docs/TWITCH.md) with the print's status in the picture.
 - **Phase correction** of the X and Y motors for smoother walls and quieter motion, measured on the printer with `PHASE_CORRECTION_CALIBRATE`. A port of [klipper-phase-correction](https://github.com/tetsu97/klipper-phase-correction).
@@ -22,11 +22,11 @@ Website: **[datel-os.github.io/datel-os](https://datel-os.github.io/datel-os/)**
 
 datel-ui on the printer's 800×480 panel, recorded on a K1:
 
-<img src="site/screenshots/datel-ui.gif" width="640" alt="Going through the screens: files, a file's details, control, the nozzle's temperature, filament, calibration, settings">
+<img src="site/screenshots/datel-ui.gif" width="640" alt="Going through the screens: files, control, the nozzle's temperature, filament, calibration, settings">
 
 <table>
 <tr>
-<td><img src="site/screenshots/home-printing.png" width="400" alt="Home while printing"><br>Home while printing (simulator)</td>
+<td><img src="site/screenshots/home-printing.png" width="400" alt="Home while printing: the model in 3D, green as far as it is printed"><br>Home while printing (simulator)</td>
 <td><img src="site/screenshots/home.png" width="400" alt="Home, ready to print"><br>Home, ready to print</td>
 </tr>
 <tr>
@@ -43,11 +43,11 @@ datel-ui on the printer's 800×480 panel, recorded on a K1:
 </tr>
 <tr>
 <td><img src="site/screenshots/update.png" width="400" alt="System update"><br>System update</td>
-<td><img src="site/screenshots/file.png" width="400" alt="A file's details"><br>A file's details</td>
+<td><img src="site/screenshots/file.png" width="400" alt="A file's details"><br>A file's details (simulator)</td>
 </tr>
 <tr>
 <td><img src="site/screenshots/calibrate.png" width="400" alt="Calibrate"><br>Calibrate</td>
-<td></td>
+<td><img src="site/screenshots/preview.gif" width="400" alt="3D preview of a G-code file, turned with a finger"><br>3D preview, turned with a finger (simulator)</td>
 </tr>
 </table>
 
