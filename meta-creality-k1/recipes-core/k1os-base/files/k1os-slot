@@ -44,7 +44,7 @@
 #            for every counted boot (k1_wdt), so that a kernel which hangs
 #            without a panic is reset and counted too. Only for a slot whose
 #            kernel takes a running watchdog over: Datel OS's kernels before
-#            k1-linux's "leave a watchdog the boot loader started as it is"
+#            datel-linux's "leave a watchdog the boot loader started as it is"
 #            are reset by it within a second, three times, and the printer
 #            falls back. Without a number, and for an older bootloader that
 #            knows no k1_wdt, the counter works as before.

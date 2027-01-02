@@ -56,11 +56,11 @@ OTA_RELEASE_NAME="datel-os-$TAG.ota.img"
 # source of the commit it was built from (zklippy_git.bb's SRCREV)
 ZKLIPPY_SRC_NAME="datel-os-$TAG-zklippy-src.tar.gz"
 ZKLIPPY_RECIPE="$HERE/meta-creality-k1/recipes-printer/zklippy/zklippy_git.bb"
-ZKLIPPY_MIRROR=/work/k1-yocto-6.0/build/downloads/git2/github.com.datel-os.k1-zklippy.git
+ZKLIPPY_MIRROR=/work/k1-yocto-6.0/build/downloads/git2/github.com.datel-os.datel-zklippy.git
 # datel-ui, the touch screen (GPLv3), the same way
 UI_SRC_NAME="datel-os-$TAG-datel-ui-src.tar.gz"
 UI_RECIPE="$HERE/meta-creality-k1/recipes-printer/datel-ui/datel-ui_git.bb"
-UI_MIRROR=/work/k1-yocto-6.0/build/downloads/git2/github.com.datel-os.k1-datel-ui.git
+UI_MIRROR=/work/k1-yocto-6.0/build/downloads/git2/github.com.datel-os.datel-ui.git
 KAS_IMAGE=ghcr.io/siemens/kas/kas:4.7
 zklippy_rev() { sed -n 's/^SRCREV = "\([0-9a-f]\{40\}\)"/\1/p' "$ZKLIPPY_RECIPE"; }
 ui_rev() { sed -n 's/^SRCREV_ui = "\([0-9a-f]\{40\}\)"/\1/p' "$UI_RECIPE"; }

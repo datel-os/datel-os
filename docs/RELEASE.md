@@ -1,10 +1,10 @@
 # Datel OS releases
 
-Development happens here, in [`datel-os/datel-os`](https://github.com/datel-os/datel-os): branches, pull requests, `main` and the tags. A release is a tag `vX.Y.Z` on `main`. It is built and published by the workflow *Release firmware* of the private repository `datel-os/k1-yocto`, which holds that workflow and nothing else of the current code: started with the name of the tag, it checks the tag out from here, builds the image, checks the files, starts them once on the printer and creates the GitHub Release here, with notes generated from the commits since the previous release. All steps are done by `tools/release.sh`, so the same can be run by hand.
+Development happens here, in [`datel-os/datel-os`](https://github.com/datel-os/datel-os): branches, pull requests, `main` and the tags. A release is a tag `vX.Y.Z` on `main`. It is built and published by the workflow *Release firmware* of the private repository `datel-os/datel-yocto`, which holds that workflow and nothing else of the current code: started with the name of the tag, it checks the tag out from here, builds the image, checks the files, starts them once on the printer and creates the GitHub Release here, with notes generated from the commits since the previous release. All steps are done by `tools/release.sh`, so the same can be run by hand.
 
 **Why a second repository.** The build runs on a self-hosted runner that can read the private repositories and log in to the printer. A runner that belongs to a public repository can be given code by anybody's pull request, so this one belongs to a private repository and only builds tags that are on `main` here.
 
-**Token.** The workflow creates the Release with the secret `DATEL_OS_TOKEN` of `datel-os/k1-yocto`: a fine-grained personal access token (GitHub, Settings, Developer settings, Fine-grained tokens) with *Repository access* limited to `datel-os` and the permission *Contents: Read and write*. Set it with `gh secret set DATEL_OS_TOKEN -R datel-os/k1-yocto`. Without it the `publish` job stops before touching anything.
+**Token.** The workflow creates the Release with the secret `DATEL_OS_TOKEN` of `datel-os/datel-yocto`: a fine-grained personal access token (GitHub, Settings, Developer settings, Fine-grained tokens) with *Repository access* limited to `datel-os` and the permission *Contents: Read and write*. Set it with `gh secret set DATEL_OS_TOKEN -R datel-os/datel-yocto`. Without it the `publish` job stops before touching anything.
 
 ## What a release contains
 
@@ -18,13 +18,13 @@ Development happens here, in [`datel-os/datel-os`](https://github.com/datel-os/d
 | `SHA256SUMS` | checksums of all files | |
 
 **zklippy.**
-* zklippy comes from the private repository `datel-os/k1-zklippy`. It is GPL-3.0, so every release carries its source.
+* zklippy comes from the private repository `datel-os/datel-zklippy`. It is GPL-3.0, so every release carries its source.
 * `collect` makes the archive with `git archive` from bitbake's own clone in the volume, so it holds the bytes the image was built from.
 * `check` requires the archive, with `COPYING`, `build.zig` and `src/main.zig` under the commit's prefix.
 * The runner reads the repository with a read-only deploy key in `~zales/.ssh/k1-zklippy-deploy` on zlsnas: GitHub deploy key 170211863, "zlsnas release runner (read-only)". `build.sh` hands that key into the build container (see DEVELOPMENT.md and the datel-ui paragraph below).
-* Should the key ever be lost, make a new one on the NAS with `ssh-keygen -t ed25519 -N "" -f ~/.ssh/k1-zklippy-deploy`, then add its public half with `gh repo deploy-key add ~/.ssh/k1-zklippy-deploy.pub -R datel-os/k1-zklippy`.
+* Should the key ever be lost, make a new one on the NAS with `ssh-keygen -t ed25519 -N "" -f ~/.ssh/k1-zklippy-deploy`, then add its public half with `gh repo deploy-key add ~/.ssh/k1-zklippy-deploy.pub -R datel-os/datel-zklippy`.
 
-**datel-ui** (the touch screen, GPL-3.0) comes from the private repository `datel-os/k1-datel-ui` in the same way: `collect` archives the commit the recipe names from bitbake's clone, `check` requires `COPYING`, `build.zig` and `src/main.zig` in it. GitHub takes a deploy key for one repository only, so the runner needs a second key for it, and `build.sh` has to hand both into the container. Its key is `~zales/.ssh/k1-datel-ui-deploy` on zlsnas: GitHub deploy key 171445690, "zlsnas release runner (read-only)" (deploy keys had to be allowed in the organisation's settings for it, 29 November 2026). `build.sh` hands each key in as `/run/k1-deploy/<repository>`, and each recipe's `GIT_SSH_COMMAND` uses only its own (`IdentitiesOnly`): with both keys in one agent GitHub would log in with the first and refuse the other repository. Checked on zlsnas on 29 November 2026: a forced fetch of zklippy and a first fetch and build of datel-ui.
+**datel-ui** (the touch screen, GPL-3.0) comes from the private repository `datel-os/datel-ui` in the same way: `collect` archives the commit the recipe names from bitbake's clone, `check` requires `COPYING`, `build.zig` and `src/main.zig` in it. GitHub takes a deploy key for one repository only, so the runner needs a second key for it, and `build.sh` has to hand both into the container. Its key is `~zales/.ssh/k1-datel-ui-deploy` on zlsnas: GitHub deploy key 171445690, "zlsnas release runner (read-only)" (deploy keys had to be allowed in the organisation's settings for it, 29 November 2026). `build.sh` hands each key in as `/run/k1-deploy/<repository>`, and each recipe's `GIT_SSH_COMMAND` uses only its own (`IdentitiesOnly`): with both keys in one agent GitHub would log in with the first and refuse the other repository. Checked on zlsnas on 29 November 2026: a forced fetch of zklippy and a first fetch and build of datel-ui.
 
 **What a release never contains:** the bootloader (neither the SPL nor U-Boot, nor the open one from branch `feat/uboot`, which is not verified on the printer), the RTOS `zero.bin` for the third core, and anything for partition `mmcblk0p9`. `tools/release.sh check` refuses every file outside the list above and additionally opens each `.ota.img` to verify that it contains only the kernel and system chunks and that `ota_update.in` installs only `kernel` and `rootfs`. The stock bootloader therefore stays in place and the way back to stock in the other slot keeps working.
 
@@ -78,7 +78,7 @@ ssh zlsnas.local 'cd actions-runner && sudo ./svc.sh status'
 
 `./build.sh` takes the number of bitbake threads and `make -j` from the host's core count (4 on the Pi; `JOBS=` overrides it) and starts the container with `--cpu-shares 512`, so under contention it yields to the other containers on the NAS (Home Assistant and friends). A cache hit takes minutes; compiling the kernel or gcc after a tune change takes several times longer on the Pi than on the Mac, but it completes.
 
-A new runner elsewhere (or again on the NAS): GitHub → `datel-os/k1-yocto` (never the public repository) → *Settings* → *Actions* → *Runners* → *New self-hosted runner*, give the label `k1-yocto` during `./config.sh`, then `sudo ./svc.sh install <user> && sudo ./svc.sh start`. The runner stores the `PATH` from configuration time in `.path`; `docker` has to be in it. Before the first build copy `sstate-cache` and `downloads` from an existing volume, otherwise it builds from scratch (hours):
+A new runner elsewhere (or again on the NAS): GitHub → `datel-os/datel-yocto` (never the public repository) → *Settings* → *Actions* → *Runners* → *New self-hosted runner*, give the label `k1-yocto` during `./config.sh`, then `sudo ./svc.sh install <user> && sudo ./svc.sh start`. The runner stores the `PATH` from configuration time in `.path`; `docker` has to be in it. Before the first build copy `sstate-cache` and `downloads` from an existing volume, otherwise it builds from scratch (hours):
 
 ```bash
 docker run --rm -v k1yocto-work:/work:ro busybox tar cf - -C /work/k1-yocto-6.0/build sstate-cache downloads | ssh <host> 'docker run --rm -i -v k1yocto-work:/work busybox sh -c "mkdir -p /work/k1-yocto-6.0/build && tar xf - -C /work/k1-yocto-6.0/build && chown -R 30000:30000 /work/k1-yocto-6.0"'
@@ -102,10 +102,10 @@ git push origin v0.3.0
 3. Start the release. Nothing starts by itself when a tag is pushed:
 
 ```bash
-gh workflow run release.yml -R datel-os/k1-yocto -f tag=v0.3.0
+gh workflow run release.yml -R datel-os/datel-yocto -f tag=v0.3.0
 ```
 
-4. Watch it in *Actions* of `datel-os/k1-yocto`. The job `build` builds the image, `test` starts it on the printer, and `publish` checks the files and creates the Release `Datel OS v0.3.0` here. A tag with a hyphen (`v0.3.0-rc1`) becomes a *pre-release*; the version before the hyphen still has to match `DISTRO_VERSION`.
+4. Watch it in *Actions* of `datel-os/datel-yocto`. The job `build` builds the image, `test` starts it on the printer, and `publish` checks the files and creates the Release `Datel OS v0.3.0` here. A tag with a hyphen (`v0.3.0-rc1`) becomes a *pre-release*; the version before the hyphen still has to match `DISTRO_VERSION`.
 
 A release can be repeated in the same way with the name of an existing tag; the files in the Release are overwritten and the notes regenerated. With `-f publish=skip` the workflow does everything except creating the Release.
 

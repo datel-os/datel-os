@@ -101,7 +101,7 @@ All external; verify against your own hardware.
    `CONFIG_USB_SERIAL`, so a CH340/CH341 adapter never appears as
    `/dev/ttyUSB*`. `CONFIG_USB_SERIAL` and `CONFIG_USB_SERIAL_CH341` would have
    to be added to `k1_defconfig` in
-   [datel-os/k1-linux](https://github.com/datel-os/k1-linux). A CAN-based CFS-C
+   [datel-os/datel-linux](https://github.com/datel-os/datel-linux). A CAN-based CFS-C
    would need SocketCAN support instead.
 2. **zklippy does not load Python Klipper extras.** The community CFS/T0-T3
    implementations are Python Klipper extras (`creality_cfs.py`, AFC,

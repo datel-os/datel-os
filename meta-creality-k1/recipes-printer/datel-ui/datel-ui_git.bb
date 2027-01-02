@@ -3,7 +3,7 @@ DESCRIPTION = "The printer's touch screen in Zig on LVGL 9.6 (fbdev and evdev): 
 home with the print in progress, file grid with thumbnails, control, guided \
 filament loading, calibration, settings with Wi-Fi through wpa_supplicant. \
 One thread over Moonraker's websocket, a typed printer model."
-HOMEPAGE = "https://github.com/datel-os/k1-datel-ui"
+HOMEPAGE = "https://github.com/datel-os/datel-ui"
 # datel-ui GPL-3.0, LVGL MIT, Montserrat OFL-1.1 (from the LVGL tarball),
 # Material Symbols Apache-2.0 (assets/fonts)
 LICENSE = "GPL-3.0-only & MIT & OFL-1.1 & Apache-2.0"
@@ -14,7 +14,7 @@ LIC_FILES_CHKSUM = "file://COPYING;md5=1ebbd3e34237af26da5dc08a4e440464 \
 # datel-ui from its repository (SSH, as zklippy); LVGL as the release tarball
 # that build.zig.zon pins (its unpacked tree has the package hash
 # N-V-__8AAAJATwm_u9vWK-i1Z6iwOj8nKhQbtDs79ToWn6Si).
-SRC_URI = "git://git@github.com/datel-os/k1-datel-ui.git;protocol=ssh;branch=main;name=ui \
+SRC_URI = "git://git@github.com/datel-os/datel-ui.git;protocol=ssh;branch=main;name=ui \
            https://github.com/lvgl/lvgl/archive/refs/tags/v9.6.1.tar.gz;name=lvgl;downloadfilename=lvgl-9.6.1.tar.gz \
            file://datel-ui.service \
            file://datel-ui-vt \
@@ -23,7 +23,7 @@ SRC_URI = "git://git@github.com/datel-os/k1-datel-ui.git;protocol=ssh;branch=mai
 # what build.zig.zon names by its contents. The checksum here pins it.
 ERROR_QA:remove = "src-uri-bad"
 SRC_URI[lvgl.sha256sum] = "5ceff62b9d773b9c7b6e4f5ff062433c38283a5cc902ebff31dcc8ff19d9d7b8"
-# main of datel-os/k1-datel-ui: the fixes found on the K1 itself (structs by
+# main of datel-os/datel-ui: the fixes found on the K1 itself (structs by
 # value through C, the thumbnail cache, the console), the README's
 # screenshots, the G-code folder re-listed only for its own changes, the
 # switch for the Prometheus metrics export and drawing into the page of the
@@ -36,7 +36,7 @@ PV = "0.5+git"
 
 GIT_SSH_COMMAND = "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
     -o UserKnownHostsFile=${CREALITY_K1_LAYERDIR}/recipes-printer/zklippy/files/github_known_hosts \
-    ${@'-o IdentitiesOnly=yes -i /run/k1-deploy/k1-datel-ui' if os.path.exists('/run/k1-deploy/k1-datel-ui') else ''}"
+    ${@'-o IdentitiesOnly=yes -i /run/k1-deploy/datel-ui' if os.path.exists('/run/k1-deploy/datel-ui') else ''}"
 
 inherit systemd
 
