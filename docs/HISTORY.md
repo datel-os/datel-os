@@ -234,3 +234,4 @@ What ran before this release, on 1 January 2027, on the K1, with an image of the
 ## Next
 
 * **Metrics**: the Prometheus page gained the temperature supervisor's state (`datel_safety_*`), processes killed for lack of memory (`datel_oom_kills_total`), the start time of each process, which shows restarts (`datel_process_start_seconds`), the phase correction and how much of its link it uses (`klipper_phase_correction_*`), the bed mesh's lowest and highest point, the last probe, and the totals of the job history (`klipper_history_*`).
+* **The safety supervisor** sees a bad link to an MCU: it warns when many bytes arrive damaged or have to be sent again within a minute. In 2.0.0 it looked for the two counters in the wrong place and never warned.
