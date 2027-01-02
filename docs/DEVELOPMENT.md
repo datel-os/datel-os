@@ -12,13 +12,13 @@ JOBS=4 ./build.sh                            # bitbake threads and make jobs
 
 The log is `build-last.log` in the volume. Images land in `build/tmp/deploy/images/creality-k1/`: `xImage` (kernel), `k1-image-creality-k1.rootfs.squashfs-xz` (system) and `CR4CU220812S11_ota_img_V9.X.Y.Z.img` (the stock updater's package format). `TAG=vX.Y.Z tools/release.sh collect` copies them out of the volume under their release names; `tools/flash-slot2.sh` installs them, see [INSTALL.md](INSTALL.md).
 
-zklippy comes from the private repository `datel-os/datel-zklippy`, which bitbake fetches over SSH. GitHub's host keys are pinned in `recipes-printer/zklippy/files/github_known_hosts`.
+zklippy and the touch screen, datel-ui, come from [datel-os/datel-zklippy](https://github.com/datel-os/datel-zklippy) and [datel-os/datel-ui](https://github.com/datel-os/datel-ui). Both are public, but bitbake still fetches them over SSH, and GitHub wants a key for that. GitHub's host keys are pinned in `recipes-printer/zklippy/files/github_known_hosts`.
 
-* On the Mac, `build.sh` forwards your SSH agent into the build container (Docker Desktop's). The agent needs a key that may read that repository: `ssh -T git@github.com` greets you by name.
+* On the Mac, `build.sh` forwards your SSH agent into the build container (Docker Desktop's). The agent needs the key of any GitHub account: `ssh -T git@github.com` greets you by name.
 * Elsewhere, `build.sh` hands each repository's key file into the container as `/run/k1-deploy/<repository>`, and the recipe's `GIT_SSH_COMMAND` uses that key alone. The files are `ZKLIPPY_DEPLOY_KEY` (default `~/.ssh/k1-zklippy-deploy`) and `DATEL_UI_DEPLOY_KEY` (default `~/.ssh/k1-datel-ui-deploy`).
 * The release runner on the NAS has that file: a read-only deploy key of the repository, created on 17 Nov 2026 (see [RELEASE.md](RELEASE.md)).
 
-zklippy is GPL-3.0 and its repository stays private, so every release carries zklippy's source.
+Both are GPL-3.0, and every release carries the source of the versions in its image.
 
 ## Layer layout
 

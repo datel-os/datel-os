@@ -21,8 +21,8 @@ TREE=k1-yocto-6.0
 
 docker volume create k1yocto-work >/dev/null
 
-# zklippy's and datel-ui's repositories are private: bitbake fetches them over
-# SSH. On macOS Docker Desktop forwards the agent of whoever runs the build, at
+# bitbake fetches zklippy and datel-ui over SSH, which needs a GitHub key even
+# for public repositories. On macOS Docker Desktop forwards the agent of whoever runs the build, at
 # a fixed path. Elsewhere (the release runner on zlsnas) each repository has a
 # read-only deploy key, handed in as a file and used for that repository alone
 # (GitHub takes the first key that logs in, and a deploy key opens one

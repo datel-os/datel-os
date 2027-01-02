@@ -52,7 +52,7 @@ OTA_NAME="$OTA_DIR.img"
 KERNEL_NAME="datel-os-$TAG-xImage"
 ROOTFS_NAME="datel-os-$TAG-rootfs.squashfs"
 OTA_RELEASE_NAME="datel-os-$TAG.ota.img"
-# zklippy (GPLv3) comes from a private repository, so every release carries the
+# zklippy is GPLv3: every release carries the
 # source of the commit it was built from (zklippy_git.bb's SRCREV)
 ZKLIPPY_SRC_NAME="datel-os-$TAG-zklippy-src.tar.gz"
 ZKLIPPY_RECIPE="$HERE/meta-creality-k1/recipes-printer/zklippy/zklippy_git.bb"
@@ -93,7 +93,7 @@ collect() {
             cp -L k1-image-creality-k1.rootfs.squashfs-xz "/out/$R"
             cp -L "$OTA_NAME" "/out/$O"'
     # zklippy's source from bitbake's own clone in the volume: the bytes the image was
-    # built from, without fetching the private repository again
+    # built from, without fetching the repository again
     local rev
     rev=$(zklippy_rev)
     [ -n "$rev" ] || die "no 40-digit SRCREV in $ZKLIPPY_RECIPE"
