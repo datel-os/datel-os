@@ -1,4 +1,4 @@
-# K1 USB rescue test (read-only)
+# K1 rescue over USB
 
 Tool: [ballaswag/ingenic-usbboot](https://github.com/ballaswag/ingenic-usbboot), commit c65eaa3.
 Only `--swap-ota` writes to the eMMC (partition p1). Reading partitions changes nothing.
@@ -11,9 +11,9 @@ git clone https://github.com/ballaswag/ingenic-usbboot.git ~/k1-usbboot
 cd ~/k1-usbboot && git checkout c65eaa337cc9fb64fd8a2ea22bcf3f9395c9945c && make
 ```
 
-## The test
+## Into mask-ROM mode, and a test that only reads
 
-1. Connect the MicroUSB port on the main board to the Mac. The cable must carry data, not just power. The port is on the top edge of the board on the left, the RESET and BOOT buttons on the same edge on the right (figure 3 in the [Creality guide](https://wiki.creality.com/en/k1-flagship-series/k1/quick-start-guide/brick-rescue-wire-brushing-process)).
+1. Connect the MicroUSB port on the main board to the Mac. The cable must carry data, not just power. The port is on the top edge of the board on the left, the RESET and BOOT buttons on the same edge on the right (figure 3 in Creality's [guide](https://wiki.creality.com/en/k1-flagship-series/k1/quick-start-guide/brick-rescue-wire-brushing-process)).
 2. The printer must be switched on; the board needs its 24 V supply. Do not print, the buttons reset it.
 3. Hold BOOT and RESET for about 3 s, release RESET and then BOOT. The system LED glows faintly and the board waits in mask-ROM mode.
 4. On the Mac check that the board shows up as "Ingenic USB BOOT DEVICE" (a108:eaef):
@@ -22,24 +22,29 @@ cd ~/k1-usbboot && git checkout c65eaa337cc9fb64fd8a2ea22bcf3f9395c9945c && make
 system_profiler SPUSBDataType | grep -i -A3 ingenic
 ```
 
-Then continue by reading p1:
 5. Start U-Boot in RAM and read partition p1 (offset 0x100000, 1 MiB):
 
 ```bash
 cd ~/k1-usbboot && sudo ./usbboot --uboot && sudo ./usbboot -o 0x100000 -s 0x100000 --dump-partition ./ota.out
 ```
 
-6. Compare with the backup. Both numbers must be the same:
+6. Compare with your backup of p1 ([INSTALL.md](../../docs/INSTALL.md#back-up-the-emmc)), made while the same slot was active. Both numbers must be the same:
 
 ```bash
-md5 -q ~/k1-usbboot/ota.out; dd if=~/Documents/K1-zaloha-2026-11-05/mmcblk0-sectors-0-1488895.bin bs=512 skip=2048 count=2048 2>/dev/null | md5 -q
+md5 -q ~/k1-usbboot/ota.out mmcblk0p1.bin
 ```
 
-7. Press RESET. The printer starts stock normally.
+7. Press RESET. The printer starts as usual.
 
-A match means USB rescue works on this S12 board. A broken slot 2 can then be undone with `sudo ./usbboot --uboot && sudo ./usbboot --swap-ota`.
+## Going to the other slot
 
-Used for real on 14 November 2026: the first Linux 6.18 kernel stopped before the first service on every start, and the marker swap from mask-ROM mode brought the reference printer back to the other slot.
+In mask-ROM mode this points the boot marker at the other slot:
+
+```bash
+sudo ./usbboot --uboot && sudo ./usbboot --swap-ota
+```
+
+Used for real on 14 November 2026 on a board CR4CU220812S12: a kernel stopped before the first service on every start, and the swap brought the printer back.
 
 ## Starting the open bootloader from RAM
 

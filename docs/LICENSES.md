@@ -5,7 +5,7 @@ Our code, recipes, scripts, documentation and artwork are under the MIT license 
 | Component | License | Source |
 |---|---|---|
 | Linux 7.3 with the K1's support | GPL-2.0 | [datel-os/datel-linux](https://github.com/datel-os/datel-linux); what mainline lacks for the X2000 is written there from [NebulaOS-KE/NebulaOS-kernel](https://github.com/NebulaOS-KE/NebulaOS-kernel) (Ingenic's SDK kernel 6.6), and a file written from one of the SDK's names it at its top |
-| Kalico (its example configs and docs) and the MCU firmware | GPL-3.0 | [pellcorp/kalico](https://github.com/pellcorp/kalico), [datel-os/datel-kalico-firmware](https://github.com/datel-os/datel-kalico-firmware) (a fork of pellcorp/k1-kalico-firmware) |
+| Kalico (its example configs and docs, in the image) and the MCU firmware | GPL-3.0 | [pellcorp/kalico](https://github.com/pellcorp/kalico), [datel-os/datel-kalico-firmware](https://github.com/datel-os/datel-kalico-firmware) (a fork of pellcorp/k1-kalico-firmware) |
 | zklippy, Kalico's host ported to Zig | GPL-3.0 | [datel-os/datel-zklippy](https://github.com/datel-os/datel-zklippy); the source of the version in the image is in every release's files as `datel-os-vX.Y.Z-zklippy-src.tar.gz` |
 | Moonraker, Mainsail, moonraker-timelapse | GPL-3.0 | upstream |
 | Mbed TLS 3.6.2 (the DTLS handshake of WebRTC, inside `k1os-camera`) | Apache-2.0 | [Mbed-TLS/mbedtls](https://github.com/Mbed-TLS/mbedtls) |

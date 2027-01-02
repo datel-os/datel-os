@@ -1,6 +1,6 @@
 # Diagnostics and staying alive
 
-What Datel OS does so that a printer in trouble recovers by itself and leaves a trace of what happened. The background is in [NOTES.md](NOTES.md), 10 November 2026.
+What Datel OS does so that a printer in trouble recovers by itself and leaves a trace of what happened. For a summary of the printer's state (`DIAG_STATUS`, `k1os-diag`) see the [diagnostics component](../meta-creality-k1/recipes-core/k1os-diagnostics/README.md), for warnings about temperatures the [safety supervisor](../meta-creality-k1/recipes-core/k1os-safety/README.md).
 
 ## Hardware watchdog
 
@@ -43,7 +43,7 @@ When the connection drops the service reconnects after 10 s and sends the last 2
 Once a minute `k1os-health` writes one line to the journal:
 
 ```
-load=2.16 1.58 1.20 mem_avail=76M swap=0M mem_psi=0.00 tmpfs=17M top=python3:37M,python3:36M,go2rtc:30M,main:12M wifi=-78dBm print=printing mcu=40.15C chamber=29.25C bed=54.79C nozzle=230.31C tmc=ok retx=9/9/0
+load=1.11 1.23 1.27 mem_avail=89M swap=0M mem_psi=0.00 tmpfs=3M top=python3:48M,zklippy:17M,systemd:10M,wpa_supplicant:9M wifi=-36dBm print=standby mcu=37.72C chamber=21.78C bed=23.25C nozzle=24.66C tmc=ok retx=63/0/9
 ```
 
 | Field | Meaning |
@@ -78,7 +78,7 @@ Two things to know when reading it. `klippy_wait` is the sum over all of Klipper
 
 ## CPU clock and floating point
 
-The stock boot loader runs the X2000 at 1200 MHz. At that speed the reference printer computes wrong floating point results now and then. Kalico turns one into a step that lies before the previous one and shuts down in the middle of a print:
+The stock boot loader runs the X2000 at 1200 MHz. At that speed the reference printer computes wrong floating point results now and then. Klipper turns one into a step that lies before the previous one and shuts down in the middle of a print:
 
 ```
 stepcompress o=3 i=-19732 c=1 a=0: Invalid sequence
@@ -104,7 +104,7 @@ The search was repeated on 15 November 2026 under the 6.18 kernel, from the top 
 | 936 MHz | 1 in 69,874 rounds, in the second 30 s |
 | 912 MHz | none in 25 minutes (1,701,154 rounds) |
 
-The kernel therefore reprograms the PLL at boot: the board's device tree assigns it 912 MHz, the highest clock that stayed clean, one 24 MHz step of the PLL below a clock that failed within a minute. Up to version 0.6.0 it was 816 MHz, four steps lower. Both searches heated the bed only; a printer that has just printed gave more wrong results than that on 11 November, so the one step of margin is thin and a print is what decides. The kernel says what it set:
+The kernel therefore reprograms the PLL at boot: the board's device tree assigns it 912 MHz, the highest clock that stayed clean, one 24 MHz step of the PLL below a clock that failed within a minute. Both searches heated the bed only; a printer that has just printed gave more wrong results than that on 11 November, so the one step of margin is thin and a print is what decides. The kernel says what it set:
 
 ```bash
 ssh root@<ip> 'dmesg | grep "CPU clock"'
@@ -120,13 +120,24 @@ To test a printer, build the tools with any MIPS cross compiler (`mipsel`, `-mip
 
 ## Out of memory
 
-The printer has 216 MB of RAM for Linux. Three things keep a shortage from freezing it:
+Linux has about 209 MiB of RAM on the printer. Three things keep a shortage from freezing it:
 
 - **Swap in zram**, half the size of the RAM (`k1os-zram-swap`). Data that is not in use is compressed in place instead of program code being dropped and read back from the xz-compressed root.
 - **The kernel kills a process instead of thrashing.** The multi-gen LRU's `min_ttl_ms` is 1000: when what was used in the last second cannot be kept in memory, the OOM killer runs.
 - **The print is the last to go.** `OOMScoreAdjust`: Twitch stream 700, a timelapse render 500, the camera daemon 300, Moonraker -300, Klipper -900.
 
 Tested by a process that takes 8 MB a second: it was killed after 19 s, the printer answered every second in between and Klipper stayed ready.
+
+## Prometheus metrics
+
+`k1os-metrics` serves the printer's and the system's values at `http://<ip>:9101/metrics`: temperatures, fans, print progress, the links to the MCUs, motor drivers, CPU, memory, disks and Wi-Fi. It is off by default. Switch it on with Settings > Metrics export on the screen, or with `METRICS_ON` in Mainsail's console (`METRICS_OFF`, `METRICS_STATUS`). The port has no password; it is meant for the local network. For Prometheus:
+
+```yaml
+scrape_configs:
+  - job_name: k1
+    static_configs:
+      - targets: ["<ip>:9101"]
+```
 
 ## A look at the processes
 

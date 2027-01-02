@@ -6,7 +6,7 @@ The buzzer line is held low at boot (`default-state = "off"`).
 
 ## Automatic Print Notifications
 
-Moonraker's `k1os_buzzer` component watches `print_stats.state` and plays a pattern automatically on transitions out of `printing` (no changes to your `PRINT_END` or slicer macros required):
+Moonraker's `k1os_buzzer` component watches `print_stats.state` and plays a pattern automatically on transitions out of `printing` (no changes to your macros or slicer needed):
 
 | Event | Pattern | Rhythm |
 |---|---|---|
@@ -22,13 +22,13 @@ enabled: false
 
 ## Klipper Macros
 
-The macros are in `/usr/share/k1os/buzzer.cfg`. A printer whose Klipper configuration is made by this version or a later one includes it from `k1os_kalico.cfg` by itself. The configuration is written once, on the first start of Datel OS, so a printer that ran an earlier version needs the line once, in `k1os_kalico.cfg` next to the `slot.cfg` include, followed by `FIRMWARE_RESTART`:
+The macros are in `/usr/share/k1os/buzzer.cfg`. A configuration made by version 1.1.0 or later includes it from `k1os_kalico.cfg` by itself. The configuration is written once, on the first start of Datel OS, so a printer that ran an older version needs the line once, in `k1os_kalico.cfg` next to the `slot.cfg` include, followed by `FIRMWARE_RESTART`:
 
 ```ini
 [include /usr/share/k1os/buzzer.cfg]
 ```
 
-The automatic notifications below do not need it; they come from Moonraker.
+The automatic notifications above do not need it; they come from Moonraker.
 
 The macros:
 

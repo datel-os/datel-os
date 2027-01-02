@@ -64,7 +64,7 @@ While the stream runs, the channel title is set from Klipper's state in this sha
 | `TWITCH_KEY` | | Stream key (required) |
 | `TWITCH_INGEST` | `rtmp://live.twitch.tv/app` | Ingest server; the dialog's EU is `live-prg`, US is `live-iad` |
 | `TWITCH_BITRATE` | `2500` | Video bitrate in kbit/s |
-| `TWITCH_RESOLUTION` | `1280x720` | Applies only when `k1os-stream` captures the camera itself |
+| `TWITCH_RESOLUTION` | `1280x720` | Written by the dialog with the bitrate; the picture keeps the camera's own resolution (see the note on `480p`) |
 | `TWITCH_OVERLAY` | `1` | 0 camera only, 1 status bar, 2 status bar and graph |
 | `TWITCH_GRAPH_CORNER` | `tr` | Corner of the graph panel |
 | `TWITCH_FPS` | camera's `CAMERA_FPS` | Stream frame rate |
@@ -78,12 +78,12 @@ While the stream runs, the channel title is set from Klipper's state in this sha
 
 ## Watching the stream
 
-The dialog shows the address, `twitch.tv/<channel>`; open it in a browser. Mainsail's camera **K1 (WebRTC)** shows the same picture as the stream, overlay included, without the stream's delay; the camera **K1** shows it plain from uStreamer. There is deliberately no Twitch player inside Mainsail: Twitch embeds its player only into HTTPS pages served under a registered host name, and Mainsail on the printer is plain HTTP by IP address. A webcam `Twitch` left over from an earlier release is removed at the next Moonraker start.
+The dialog shows the address, `twitch.tv/<channel>`; open it in a browser. Mainsail's camera **K1 (WebRTC)** shows the same picture as the stream, overlay included, without the stream's delay; the camera **K1** shows it plain. There is deliberately no Twitch player inside Mainsail: Twitch embeds its player only into HTTPS pages served under a registered host name, and Mainsail on the printer is plain HTTP by IP address.
 
 ## Requirements and limits
 
 - Wi-Fi: the K1 has 2.4 GHz only. 720p at 2.5 Mbit/s fits next to Mainsail's MJPEG stream; 1080p does not.
-- The stream and a timelapse render can run at the same time; the V4L2 driver serialises the codec jobs.
+- The stream and a timelapse render can run at the same time; the kernel's driver runs the codec's jobs one after another.
 - Measured on the reference printer: 1280×720 at 8 fps, 2.0 to 2.6 Mbit/s around the 2500 kbit/s target, keyframes every 2 s, 0 skipped frames in the Twitch player, 6.8 s latency, codec H.264 Main 3.1.
 
 ## How it works

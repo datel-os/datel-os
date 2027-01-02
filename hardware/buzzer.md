@@ -31,4 +31,4 @@ buzzer {
 };
 ```
 
-Using `gpio-leds` (`/sys/class/leds/buzzer/brightness`) instead of `gpio-beeper` avoids registering an extra `/dev/input/event*` device ahead of the I2C Goodix touchscreen (which GuppyScreen opens as `/dev/input/event0`). `default-state = "off"` guarantees `PC20` starts low at boot, and latency is under 1 ms (vs. ~590 ms for the unused DAC precharge ramp).
+Using `gpio-leds` (`/sys/class/leds/buzzer/brightness`) instead of `gpio-beeper` avoids registering an extra `/dev/input/event*` device ahead of the I2C Goodix touchscreen (the screen program takes the first touch device it finds). `default-state = "off"` guarantees `PC20` starts low at boot, and latency is under 1 ms (vs. ~590 ms for the unused DAC precharge ramp).

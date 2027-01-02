@@ -1,6 +1,6 @@
 # Creality K1 hardware (CR4CU220812S11, firmware 1.3.3.46)
 
-Found on 5 November 2026 on the printer at 192.168.1.104 over SSH. The sources are in `hardware/`: the live device tree (`k1-stock.dts`), the parameters of the stock modules (`stock-module-params/`) and the kernel command line.
+Found on the reference printer over SSH on 5 November 2026, under the stock system. The sources are in `hardware/`: the live device tree (`k1-stock.dts`), the parameters of the stock modules (`stock-module-params/`) and the kernel command line.
 
 ## Chip and memory
 
@@ -15,7 +15,7 @@ Found on 5 November 2026 on the printer at 192.168.1.104 over SSH. The sources a
 
 | Partition | Size | Contents |
 |---|---|---|
-| mmcblk0p1 | 1 MiB | Active slot marker, currently `ota:kernel` |
+| mmcblk0p1 | 1 MiB | Active slot marker, `ota:kernel` or `ota:kernel2` |
 | mmcblk0p2 | 1 MiB | Device data: serial number, model CR-K1, board CR4CU220812S12 |
 | mmcblk0p3 / p4 | 4 MiB | RTOS, slot A / B |
 | mmcblk0p5 / p6 | 8 MiB | Kernel `xImage`, slot A / B |
@@ -41,11 +41,11 @@ Found on 5 November 2026 on the printer at 192.168.1.104 over SSH. The sources a
 | Bluetooth | The same chip over UART3 (PD00–03), H5. BT_REG_ON PE00, wake PE03/PE01 | cywdhd.sh, DT |
 | Camera | USB UVC "CREALITY CAM", Sonix 0c45:6366, behind hub 05e3:0608 | sysfs |
 | Lidar (K1 Max) | A USB serial device, `/dev/serial/by-id/creality-laser`, its supply switched by PA14, PA15 or PA16 depending on the hub's port. Not used by Datel OS | laser_status.sh, laser_power.sh |
-| Audio | Internal X2000 codec (icodec) | lsmod |
+| Buzzer | Piezo buzzer with its own oscillator on PC20, see [buzzer.md](../hardware/buzzer.md). Stock drives it through the X2000's audio codec; there is no speaker | soc_icodec.sh |
 | LED | sys-led PA13, active low | DT |
 | I2C2 | PB22/23, 400 kHz | soc_i2c.sh |
 
 ## Bootloader
 
 - Loads the `xImage` from the slot named by the marker in mmcblk0p1 and passes the kernel `console=ttyS2,115200n8 mem=256M@0x0 lcm_id=3 init=/linuxrc root=/dev/mmcblk0p7 rootwait rootfstype=squashfs ro`.
-- It is Ingenic's U-Boot 2013.07 (SPL from sector 34, U-Boot from sector 82, its environment at 0x6A400 empty), the tree in `u-boot/` of [NebulaOS-KE/NebulaOS-kernel](https://github.com/NebulaOS-KE/NebulaOS-kernel). The SPL picks the slot and starts the kernel by itself; the RTOS (p3/p4) runs before the kernel on the second XBurst2 core and returns `lcm_id`. How it works and an open replacement built from the same tree: [BOOTLOADER.md](BOOTLOADER.md). Nothing is replaced on the printer yet.
+- It is Ingenic's U-Boot 2013.07 (SPL from sector 34, U-Boot from sector 82, its environment at 0x6A400 empty), the tree in `u-boot/` of [NebulaOS-KE/NebulaOS-kernel](https://github.com/NebulaOS-KE/NebulaOS-kernel). The SPL picks the slot and starts the kernel by itself; the RTOS (p3/p4) runs before the kernel on the second XBurst2 core and returns `lcm_id`. How it works and an open replacement built from the same tree: [BOOTLOADER.md](BOOTLOADER.md). The reference printer runs that one since 23 November 2026.

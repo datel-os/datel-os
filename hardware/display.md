@@ -1,6 +1,6 @@
 # K1 display: what the stock system does
 
-Read from the stock backup (`out/stock-backup/mmcblk0p7.bin`, `/module_driver/`)
+Read from a backup of the stock system (`mmcblk0p7`, `/module_driver/`)
 and from the printer on 28 Nov 2026. The board's panel reports `lcm_id=3`
 (the bootloader passes it on the kernel command line).
 
@@ -10,7 +10,8 @@ ST7701S, vendor "TJC", 480x800, 16 data lines wired (RGB565 from the DPU; the
 panel itself is told `0x3a = 0x60`, 18 bit), set up over
 a bit-banged 3-wire 9-bit SPI (bit 8 = 1 for data, 0 for a command).
 Stock module: `lcd_st7701_9bit_spi_tjc_480_800.ko` (accepts only `lcm_id == 3`;
-the others: gc9503cv 1, st7701 dc 9, pj 8, pj_lc 13, tjc_lc 11).
+the others: gc9503cv 1, st7701 dc 9, pj 8, pj_lc 13, tjc_lc 11). Datel OS
+drives 3 and, since 1.8.0, 1; its drivers are in datel-os/datel-linux.
 
 | Signal | Pin | Linux GPIO |
 |---|---|---|

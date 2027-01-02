@@ -15,7 +15,8 @@ Website: **[datel-os.github.io/datel-os](https://datel-os.github.io/datel-os/)**
 - **Phase correction** of the X and Y motors for smoother walls and quieter motion, measured on the printer with `PHASE_CORRECTION_CALIBRATE`. A port of [klipper-phase-correction](https://github.com/tetsu97/klipper-phase-correction).
 - **Safe updates from the screen.** A new version goes into the other of two system slots and starts as a trial; a power cycle brings the previous one back until you keep it.
 - **A fan that stops pauses the print.** The hotend and the mainboard fan report their [speed](docs/KALICO.md#fan-speed); when one stands still, the nozzle goes off and the screen names it.
-- **Small things:** [beeps](docs/BUZZER.md) when a print finishes or fails, Prometheus metrics on port 9101 (off by default), a hardware watchdog and [logs that survive a crash](docs/DIAGNOSTICS.md).
+- **Warnings:** a [supervisor](meta-creality-k1/recipes-core/k1os-safety/README.md) watches the chamber, the main MCU and the heaters and tells you in the console and with the buzzer. It only warns, unless you ask for more.
+- **Small things:** [beeps](docs/BUZZER.md) when a print finishes or fails, [chamber profiles](meta-creality-k1/recipes-core/k1os-chamber/README.md) by material (off by default), [Prometheus metrics](docs/DIAGNOSTICS.md#prometheus-metrics) (off by default), a hardware watchdog and [logs that survive a crash](docs/DIAGNOSTICS.md).
 
 ## The screen
 
@@ -80,7 +81,7 @@ You need stock firmware 1.3.x and root access over SSH (Creality's rooting guide
    ```
 
 3. Leave the bed empty, because the first start measures the zero of its load cells. Power the printer off and on.
-4. Open `http://<printer-ip>/`. If Klipper reports that the MCU is shut down, run `FIRMWARE_RESTART` once.
+4. Open `http://<printer-ip>/`. After a restart without switching the power off Klipper first reports an MCU that is shut down; Datel OS clears that by itself.
 5. Happy with it? Tap Keep on the screen, or type `SLOT_KEEP` in Mainsail's console. Until then a power cycle returns to stock.
 
 Later versions install from the screen: Settings > System update. Going back to stock and recovery are in [INSTALL.md](docs/INSTALL.md#going-back-to-stock).

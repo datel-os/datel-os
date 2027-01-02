@@ -1,4 +1,4 @@
-# k1os-safety — safety supervisor and fan status for Datel OS
+# Safety supervisor and fan status (k1os-safety)
 
 Out-of-box safety monitoring for the Creality K1/K1C using only the printer's
 stock sensors and hardware: the chamber thermistor, main MCU temperature
@@ -38,16 +38,9 @@ MIT License, part of Datel OS.
 
 Recipe: `k1os-safety.bb` (same style as `k1os-buzzer.bb`, `inherit allarch`).
 
-Integration:
-
-- Add `k1os-safety` to `IMAGE_INSTALL`.
-- `/etc/k1os/moonraker.d/k1os-safety.conf` is appended once to
-  `moonraker.conf` by `k1os-datadir-setup` when the `[k1os_safety]` section is
-  missing (existing printers need that section added once, then restart
-  Moonraker).
-- Include `/usr/share/k1os/safety.cfg` from `k1os_kalico.cfg`; a wildcard
-  `[include /usr/share/k1os/safety*.cfg]` works with older slots that lack the
-  file. Existing printers need the include once, then `FIRMWARE_RESTART`.
+`k1os-datadir-setup` adds the section `[k1os_safety]` to `moonraker.conf`
+once, and `k1os-kalico-config` the include of `/usr/share/k1os/safety*.cfg` to
+the Klipper configuration, also in one made by an older version.
 
 Runtime files: `/usr/data/k1os/safety.env` (persisted overrides) and
 `/usr/data/k1os/log/safety.log` (rotated at 256 KiB to `safety.log.1`).
@@ -209,8 +202,7 @@ untrusted strings reach Klipper; JSON is produced by `json.dumps`.
 `heater_fan hotend_fan` and `heater_fan mainboard_fan` report measured `rpm`
 when `fan_tachometer.cfg` is active; `rpm` is null and `tach_available` false
 where Klipper reports no tachometer (chamber, side and part cooling fans, or
-a configuration whose fans are not wired as in the stock file). The old
-printer-wide `tach_available`/`tach_reason` fields are gone. No RPM is
+a configuration whose fans are not wired as in the stock file). No RPM is
 fabricated and this supervisor does not alert or act on fan RPM; the separate
 `_FAN_WATCH` macro pauses a print when a watched hotend or mainboard fan
 stops. `fan_proxy_hints` adds only an informational chamber-hot/fan-off hint,
@@ -266,8 +258,9 @@ config fragment and recipe install paths. No printer or serial port is touched.
   room (warning only).
 - **Stuck/undershoot is heuristic and warning-only**; normal heat-up is guarded
   by the rise qualifier, but unusual heater setups may need tuning.
-- **MCU serial warnings are low-confidence**; thresholds are deliberately
-  conservative and never trigger actions.
+- **The MCU serial warnings do not work yet.** zklippy reports the two counters
+  in each MCU's `last_stats`, and the supervisor looks for them one level
+  higher, so it never sees them. `k1os-health` and `DIAG_STATUS` show them.
 - Writing `safety.env` requires `/usr/data/k1os` to be writable; the component
   falls back to in-memory enable/disable and logs the write failure.
 - Fan tach feedback is per fan: hotend/mainboard report rpm only when

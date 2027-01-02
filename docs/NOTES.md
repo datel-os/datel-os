@@ -1,6 +1,6 @@
 # Engineering log
 
-Findings and measurements by date, kept for reference. The current procedures are in the other documents.
+Findings and measurements by date, from the first weeks of Datel OS, kept for reference. They describe the system as it was that day: much of what they name (Kalico's Python host, go2rtc, uStreamer, GuppyScreen, the 6.6 kernel) has been replaced since. The current state is in the other documents, and what each version brought in [HISTORY.md](HISTORY.md).
 
 ## 5 November 2026: verified without flashing
 
@@ -166,12 +166,3 @@ A kernel without PREEMPT_RT (6.6.162) stopped without a message within two secon
 - Like every Klipper MCU it sends a `stats` report every 5 s (5.06 s on average). Framed, it is 14 bytes: two for its message number (129 in the host MCU's dictionary), one for the 50 wake-ups in 5 s, and, by the timing below, three for each of the two sums. Unread, the reports stay in the tty: 4,095 bytes in the line discipline, then the kernel's buffers for the pty's input, which `pty.c` limits to 8,192 bytes counted in pieces of 256 that hold 512 bytes each. A model of that code fits 1,477 reports of 14 bytes, 7,477 s (13 or 15 bytes would give 8,100 or 7,062 s); this boot started the service 15 s after the kernel and logged the first error at 7,482 s. From then on the pty took nothing, and each report was a refused non-blocking write and a line.
 - Read on the printer: the process's descriptors 3 and 4 were `/dev/ptmx` and `/dev/pts/0`, no other process had `/dev/pts/0` open, and `FIONREAD` on it gave 4,095 bytes waiting. Once, at 07:29:40 UTC on 16 November, a script that collected the four MCUs' dictionaries for a profile of Klipper read the pty; the errors stopped for 7,331 s and came back.
 - The image no longer builds or starts a host MCU, and `k1os-trace` no longer samples one.
-
-## Phases
-
-0. **Rescue:** eMMC backup and USB mask-ROM boot. Backup done; USB boot described, not verified on S12.
-1. **First boot:** kernel and minimal system in the inactive slot, console, SSH, Wi-Fi, `/usr/data`. Done, 7 November 2026.
-2. **Printing:** Klipper, Moonraker, Mainsail. Done. Creality's Klipper served as the fallback during bring-up and was dropped on 8 November 2026; Kalico is the only system.
-3. **Display:** K1 panel driver and GuppyScreen. Missing.
-4. **MCUs:** open firmware for all three MCUs and flashing through the Creality serial bootloader. Done.
-5. **Updates:** A/B writes and trial boot work; an updater on the printer and an open bootloader with a boot counter (`feat/uboot`) remain.
