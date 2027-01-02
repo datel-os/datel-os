@@ -52,6 +52,8 @@ IMAGE_INSTALL += "k1os-diagnostics"
 IMAGE_INSTALL += "k1os-chamber"
 # Safety supervisor: chamber/MCU/heater/sensor monitoring, alerts and cutout.
 IMAGE_INSTALL += "k1os-safety"
+# Power-loss recovery: checkpoint Moonraker component, resume CLI and macros.
+IMAGE_INSTALL += "k1os-powerloss"
 
 IMAGE_ROOTFS_EXTRA_SPACE = "0"
 
