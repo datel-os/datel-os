@@ -10,7 +10,7 @@ Nothing on the printer names the CFS until the box is plugged in.
 
 1. Fit the kit as Creality says, connect the box and switch it on. The touch screen says that a CFS is connected.
 2. **Settings, Printer, CFS**: turn it on. Klipper restarts. If it does not start with the CFS, it is turned off again by itself and the error is shown.
-3. **Filament** now shows the four slots. Up to here nothing has moved. If it says that the box does not answer, stop here.
+3. **Filament** on the screen now shows the four slots, and Mainsail's dashboard has a panel **CFS**. Up to here nothing has moved. If it says that the box does not answer, stop here.
 4. Check the places. Home, send `G1 Z30 F600`, then move slowly (`F600`) to each of them in `/usr/share/k1os/cfs_k1.cfg` (`cfs_max.cfg`), always first to Y `safe_y`, then along X, then back in Y. At `cut_x` the cutter's lever stands in front of its pin, and the blade meets the filament at `cut_y`. At `purge_x`, `purge_y` the nozzle is over the chute.
 5. The cut ends at `cut_y` + `cut_press`: Y 227 on a K1, Y 307 on a K1 Max. The stock limits are 226 (K1), 227 (K1C, K1 SE) and 306 (K1 Max), and every change is refused when the limit is lower. Only when the toolhead gets there by hand without touching anything, add after the include:
 
@@ -41,12 +41,36 @@ The box is found by its USB adapter, `usb-1a86_USB_Serial-if00-port0`. Other dev
 * The first filament is loaded before the purge line. `START_PRINT` is not changed for this, and neither Creality's service nor `BOX_START_PRINT` is needed.
 * A change lowers the bed to at least 30 mm, cuts, pulls the old filament back, loads the new one, pushes 70 mm down the chute and wipes. `T1 PURGE=40` pushes less.
 * A change that fails pauses the print and says why. **Resume** tries it again.
-* When a spool ends, the print goes on with what is in the tube and pauses when the toolhead's sensor opens. Put a new spool in, or choose another slot with `CFS_MAP`, and resume.
+* When a spool ends, the print goes on with what is in the tube and pauses when the toolhead's sensor opens. Put a new spool in, or choose another slot for the tool, and resume.
+* A slot can have another one as its refill. Then the print pauses, loads that one and goes on by itself. Nobody compares material and colour: that is up to you.
 * While the CFS is on, the sensor behind the printer is switched off.
 
-* On the screen, **Filament** has the slots and the steps of a change, **Home** the slot that prints.
+## Spools and their tags
 
-Not there: RFID tags and with them the filament's colour and material, going on from another slot by itself, more than one box, and a panel in Mainsail (the macros `T0` to `T3` are there).
+* Creality's spools have an RFID tag with material, colour and weight. It is read when a spool comes in, and with **Read the tag** in the slot's sheet on the screen.
+* The box turns the spool for that, for over a minute when there is no tag. So it is done only without a print and with nothing in the nozzle. A spool that comes in meanwhile is read later.
+* Without a tag choose material and colour on the screen or in Mainsail. That stays until you change it; what a tag said goes with its spool.
+* 66 material codes are known. Another one is reported in the console with its number, please send it to us.
+* The weight is that of a new spool, nobody counts it down. Spoolman does, when `[spoolman]` is set up in Moonraker and the slot has a spool from there.
+* All of it is in `/usr/data/k1os/cfs.json`. `read_tags: False` in an own `[cfs]` section turns the reading at the insertion off.
+
+The tag's layout comes from AFC-Klipper-Add-On, whose authors have read one real tag. Here it was read from a simulated box only.
+
+## Screen and Mainsail
+
+| | Touch screen | Mainsail |
+|---|---|---|
+| Spools in their colours, the loaded one | Filament | panel CFS |
+| Load, unload | the slot's sheet | arrows under the spool |
+| Material and colour | the slot's sheet | click the spool |
+| Tool to slot | the slot's sheet | button over the spool, and the dialog that starts a print, by colour with one click |
+| Refill | the slot's sheet | the infinity sign |
+| Read a tag again | the slot's sheet | `CFS_READ_TAG SLOT=0` in the console |
+| What a change does | Filament, Home | line over the spools |
+
+Mainsail's panel is the one it has for AFC filament changers. zklippy's `[cfs]` answers under AFC's names, and the image gives the panel the title CFS (`patch-cfs-panel.py`). Without a CFS turned on the printer has none of these names, and Mainsail shows nothing.
+
+Not there: more than one box, and counting what is left on a spool.
 
 The module is described in zklippy's `docs/CFS.md`.
 

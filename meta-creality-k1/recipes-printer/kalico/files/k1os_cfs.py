@@ -1,7 +1,7 @@
 # k1os_cfs: finds Creality's CFS (the four-filament box) on USB and turns its
 # support on and off from the touch screen.
 #
-# Nobody without a CFS should read about one. So this component has no section
+# Nobody without a CFS should read about one, Mainsail's users included. So this component has no section
 # in moonraker.conf (k1os_slot loads it), there is no macro for it, and
 # printer.cfg names the CFS only while it is turned on.
 #
