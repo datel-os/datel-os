@@ -38,7 +38,7 @@ Both are GPL-3.0, and every release carries the source of the versions in its im
 | `recipes-httpd/nginx/` | Mainsail and camera proxy configuration |
 | `recipes-devtools/zig/` | The Zig compiler (official binary) that builds `zklippy`, `datel-ui`, `k1os-camera`, `k1os-helix` and `k1os-metrics` |
 | `recipes-bsp/k1-wifi-nvram/` | Wi-Fi module calibration file |
-| `recipes-bsp/u-boot-k1/` | An open bootloader (SPL and U-Boot 2013.07 from Ingenic's SDK, with a boot counter); built only on request and installed by hand, see [BOOTLOADER.md](BOOTLOADER.md) |
+| `recipes-bsp/u-boot-k1/` | An open bootloader (SPL and U-Boot 2013.07 from Ingenic's SDK, with a boot counter), from [datel-os/datel-uboot](https://github.com/datel-os/datel-uboot) at a pinned commit; built only on request and installed by hand, see [BOOTLOADER.md](BOOTLOADER.md) |
 | `recipes-devtools/gcc/`, `python/`, `qemu/` | gcc built for FP64 and NaN 2008, Python built with a profile of what the printer runs, two fixes for building on a host with 16 KiB pages |
 | `recipes-python/`, `recipes-connectivity/` | Python dependencies of Moonraker, sshd on a read-only root |
 

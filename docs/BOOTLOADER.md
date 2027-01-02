@@ -27,8 +27,9 @@ What was tried there:
 
 | What | Where from | Licence |
 |---|---|---|
-| U-Boot 2013.07 for the Ingenic X2000 (SPL and U-Boot) | [NebulaOS-KE/NebulaOS-kernel](https://github.com/NebulaOS-KE/NebulaOS-kernel), directory `u-boot/`, commit `d86790d2`; the directory has not changed since the repository's first commit (21 December 2025, the "initial release" of Ingenic's SDK) | GPL-2.0 (`COPYING`) |
-| The K1 board (`board/ingenic/creality_k1`, `include/configs/creality_k1.h`, the `k1slot` command) | our own, in `meta-creality-k1/recipes-bsp/u-boot-k1/files` | GPL-2.0 |
+| The bootloader we build | [datel-os/datel-uboot](https://github.com/datel-os/datel-uboot), `main`, at the commit `u-boot-k1_2013.07.bb` pins | GPL-2.0 (`COPYING`) |
+| Under it: U-Boot 2013.07 for the Ingenic X2000 (SPL and U-Boot) | that repository's first commit, taken from [NebulaOS-KE/NebulaOS-kernel](https://github.com/NebulaOS-KE/NebulaOS-kernel), directory `u-boot/`, commit `d86790d2`; the directory has not changed there since the repository's first commit (21 December 2025, the "initial release" of Ingenic's SDK). A few files we may not pass on or have no source for are left out; the commit names them | GPL-2.0 |
+| The K1 board (`board/ingenic/creality_k1`, `include/configs/creality_k1.h`, the `k1slot` command) and the changes to the SPL and to `common/main.c` | our own, the commits on top of it | GPL-2.0 |
 | The USB boot tool [ballaswag/ingenic-usbboot](https://github.com/ballaswag/ingenic-usbboot) | commit c65eaa3; its `spl.bin` and `uboot.bin` are the "burner_x2000" binaries of the same SDK (September 2023), without source | GPL-2.0 (`usbboot.c`) |
 
 What was not found: mainline U-Boot knows neither the X2000 nor XBurst2 (only the T series, through OpenIPC); NebulaOS does not change the bootloader; the boards `k1mbv01/02/04` in Ingenic's tree are another company's board with an M200 chip, not the Creality K1.
@@ -68,7 +69,7 @@ What it adds to stock:
 
 - **A boot counter.** The variables `k1_trial`, `k1_bootcount` and `k1_bootlimit` (3). While `k1_trial=1`, every start raises `k1_bootcount` and saves the environment; past the limit U-Boot points the marker in p1 at the other slot, clears `k1_trial` and starts from there. See the next section for who arms and who clears it.
 - **A console.** The hush shell behind a key held on J1 at the start (no wait by default; `bootdelay` in the environment sets one), `mmc`, `md`, `loadb`, `k1slot status|marker|confirm`, `saveenv`. Recovery without USB: a cable on J1 and `k1slot marker 1`.
-- **A net under an empty environment.** The first start saves the built-in defaults (`k1_env_saved=1`), and even if a tool in Linux wrote an environment without `bootcmd`, U-Boot uses the compiled-in one (patch `0002`).
+- **A net under an empty environment.** The first start saves the built-in defaults (`k1_env_saved=1`), and even if a tool in Linux wrote an environment without `bootcmd`, U-Boot uses the compiled-in one (`common/main.c`).
 - **A time limit for the RTOS.** Stock waits for the RTOS's signal for ever; our SPL goes on without it after 10 s.
 - **A slot that is being written is never started.** `tools/flash-slot2.sh` zeroes the first 4 KiB of a slot's kernel while it writes; `k1slot load` finds no image header there and loads the other slot.
 
@@ -103,7 +104,7 @@ What nobody presses a button for: a kernel that hangs before the first service d
 | `u-boot-k1-mbr-gpt.bin` | the whole first MiB as the SDK puts it together; its GPT has new GUIDs, **never write it** to a stock eMMC |
 | `u-boot-k1-usb-stage1.bin` | the SPL built with `RUN_FIRMWARE_VIA_USB_BOOT`: it returns to the boot ROM after the DDR init (stage 1 for usbboot), 12 276 bytes |
 
-The configuration `creality_k1` in `boards.cfg`: `SPL_JZMMC_SUPPORT, ENV_IS_IN_MMC, GPT_CREATOR, JZ_MMC_MSC0, SPL_PARAMS_FIXER`; `creality_k1_usb` adds `RUN_FIRMWARE_VIA_USB_BOOT`. Compiled by the layer's gcc (`-msoft-float`); the SDK's host tools (`gpt_creator`, `spl_params_fixer`, `ddr_params_creator`) by the native gcc. Patches: `0001` picks `rtos` or `rtos2` by the marker without `SPL_OS_OTA_BOOT`, reads `lcm_id` from the RTOS and limits the wait; `0002` is the fallback `bootcmd`.
+The configuration `creality_k1` in `boards.cfg`: `SPL_JZMMC_SUPPORT, ENV_IS_IN_MMC, GPT_CREATOR, JZ_MMC_MSC0, SPL_PARAMS_FIXER`; `creality_k1_usb` adds `RUN_FIRMWARE_VIA_USB_BOOT`. Compiled by the layer's gcc (`-msoft-float`); the SDK's host tools (`gpt_creator`, `spl_params_fixer`, `ddr_params_creator`) by the native gcc. Changed in the SDK's own files: the SPL (`common/spl/spl_jzsdhci.c`) picks `rtos` or `rtos2` by the marker without `SPL_OS_OTA_BOOT`, reads `lcm_id` from the RTOS and limits the wait; `common/main.c` has the fallback `bootcmd`.
 
 In the image, `k1os-base` installs `/etc/fw_env.config` (the environment's place) and pulls in `libubootenv-bin` for `fw_printenv` and `fw_setenv`.
 
@@ -112,7 +113,7 @@ In the image, `k1os-base` installs `/etc/fw_env.config` (the environment's place
 The build of 17 November 2026 against the reference printer's stock bootloader:
 
 - Sector 0 (the `INGE` parameters and the MBR) is **equal**. The SPL's first 0x800 bytes are **equal**: the `MSPL` header with 36 blocks and the 256 bytes of parameters at +0x100. So are the first 64 bytes of the SPL's code (the same `start.S`). The GPT made from our `partitions.tab` has the same 10 partitions with the same sectors as stock's.
-- The binaries say which source they are: `U-Boot 2013.07-k1-gd86790d2e`. The recipe writes that itself; left alone, the tree asks git and names the tip of the branch, which is not what bitbake unpacked.
+- The binaries say which source they are: `U-Boot 2013.07-k1-gd86790d2e`. The recipe writes the commit itself. Since 2 January 2027 it is one of [datel-os/datel-uboot](https://github.com/datel-os/datel-uboot).
 - The DDR table (`supported_ddr_reg_values`; three chips, W97BV6MK, W63AH6NKB-BI, NK6CL256M16DKX-H1) has the same timing, mapping and sizes; stock's version of the structure is 28 bytes shorter (without the fields `phy_drvodt` and `phy_deskew`, which a newer SDK added with a "do not use" flag). Three values differed. `MR11` of LPDDR3: stock 0x02 (DQ ODT RZQ/2), the SDK 0 (off); the recipe sets stock's value, the one the board was tuned with. `DDRC_CTRL` bit 15 (`ACTPD`): stock leaves banks open in power-down, the SDK closes them first; the SDK's is kept. `DDRC_REFCNT` bit 1 for LPDDR3 (the refresh counter's divider): stock 1, the SDK 0 with the same constant 0xb6; a lower divider refreshes at least as often as stock, so the SDK's is kept.
 - The SPL fits its 24 KiB and U-Boot its 384 KiB (the environment starts at 384 KiB); the recipe checks both and stops the build when one is exceeded.
 
