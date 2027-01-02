@@ -31,6 +31,7 @@ class Server:
     def register_remote_method(self, name, cb): self.methods[name] = cb
     def register_endpoint(self, path, methods, cb): self.endpoints[path] = (methods, cb)
     def error(self, msg, code=400): return RuntimeError(msg)
+    def load_component(self, config, name, default=None): return default
 
 
 class Config:

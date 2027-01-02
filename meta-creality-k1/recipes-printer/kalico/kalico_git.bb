@@ -12,6 +12,11 @@ SRC_URI = "git://github.com/pellcorp/kalico.git;protocol=https;branch=nov2026 \
            file://pause_resume.cfg \
            file://nozzle_brush.cfg \
            file://filament_change.cfg \
+           file://cfs.cfg \
+           file://cfs_k1.cfg \
+           file://cfs_max.cfg \
+           file://k1os_cfs.py \
+           file://k1os_cfs_test.py \
            file://k1os-kalico-config \
            file://k1os-kalico-config.service \
            file://k1os-kalico-config-test.py \
@@ -47,6 +52,7 @@ do_configure() {
 
 do_compile() {
     python3 ${UNPACKDIR}/k1os-kalico-config-test.py ${UNPACKDIR}/k1os-kalico-config
+    python3 ${UNPACKDIR}/k1os_cfs_test.py ${UNPACKDIR}/k1os_cfs.py
     cd ${S}/klippy/chelper
     srcs=$(python3 -c 'import re;print(" ".join(re.findall(r"[\x27\"]([A-Za-z0-9_]+\.c)[\x27\"]", re.search(r"SOURCE_FILES = \[(.*?)\]",open("__init__.py").read(),re.S).group(1))))')
     ${CC} ${CFLAGS} ${LDFLAGS} -Wall -O2 -shared -fPIC -flto -fwhole-program -fno-use-linker-plugin \
@@ -75,10 +81,13 @@ do_install() {
     install -m 0644 ${UNPACKDIR}/pause_resume.cfg ${D}${datadir}/k1os/pause_resume.cfg
     install -m 0644 ${UNPACKDIR}/nozzle_brush.cfg ${D}${datadir}/k1os/nozzle_brush.cfg
     install -m 0644 ${UNPACKDIR}/filament_change.cfg ${D}${datadir}/k1os/filament_change.cfg
+    install -m 0644 ${UNPACKDIR}/cfs.cfg ${UNPACKDIR}/cfs_k1.cfg ${UNPACKDIR}/cfs_max.cfg ${D}${datadir}/k1os/
+    # its switch for the touch screen; k1os_slot loads it
+    install -D -m 0644 ${UNPACKDIR}/k1os_cfs.py ${D}${datadir}/moonraker/moonraker/components/k1os_cfs.py
 }
 
 FILES:${PN}-common = "${KLIPPER_DIR}/config ${KLIPPER_DIR}/docs \
-    ${libexecdir}/k1os ${sysconfdir}/k1os ${datadir}/k1os ${systemd_system_unitdir}/k1os-kalico-config.service"
+    ${libexecdir}/k1os ${sysconfdir}/k1os ${datadir}/k1os ${datadir}/moonraker ${systemd_system_unitdir}/k1os-kalico-config.service"
 FILES:${PN} += "${KLIPPER_DIR}/klippy ${systemd_system_unitdir}/klipper.service"
 
 RDEPENDS:${PN}-common = "k1os-base python3-core python3-shell k1-mcu-firmware"

@@ -115,4 +115,7 @@ class K1osSlot:
 
 
 def load_component(config: ConfigHelper) -> K1osSlot:
+    # k1os_cfs (kalico-common) finds a CFS on USB. It has no section in
+    # moonraker.conf: that file would name the CFS to people who have none.
+    config.get_server().load_component(config, "k1os_cfs", None)
     return K1osSlot(config)

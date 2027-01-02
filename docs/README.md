@@ -22,7 +22,7 @@
 | [Diagnostics component](../meta-creality-k1/recipes-core/k1os-diagnostics/README.md) | `DIAG_STATUS`, `DIAG_MESH` and `k1os-diag`: the printer's state, bed mesh, resonances |
 | [Chamber profiles](../meta-creality-k1/recipes-core/k1os-chamber/README.md) | Exhaust fan and heat soak by material, off by default |
 | [Cura profile](../profiles/README.md) | A Cura profile for the K1C |
-| [CFS-SUPPORT.md](CFS-SUPPORT.md) | CFS (Creality Filament System) on the K1: known hardware and RS485 protocol, references, missing pieces in Datel OS |
+| [CFS-SUPPORT.md](CFS-SUPPORT.md) | CFS (Creality Filament System) on the K1: how to switch it on (simulated only), the hardware and the RS485 protocol, what nobody has checked |
 
 ## Repository layout
 

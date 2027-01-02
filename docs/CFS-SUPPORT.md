@@ -1,8 +1,54 @@
 # CFS (Creality Filament System) support
 
-Status: **not implemented** (1 January 2027). Datel OS does not drive a CFS unit.
-This note records what is known about the K1-series CFS kit, the community
-protocol work and what is missing in Datel OS.
+Status (2 January 2027): **written and simulated, off, never run on a printer with a CFS.** zklippy's `[cfs]` module and the macros below change the filament in a print with one box of the K1 upgrade kit. The project has no CFS. If you have one and want to try it, follow the steps below with a hand at the power switch.
+
+It needs a system whose kernel has the CH341 driver and whose zklippy has `[cfs]`. Releases up to 2.2.0 have neither.
+
+## Switching it on
+
+Nothing on the printer names the CFS until the box is plugged in.
+
+1. Fit the kit as Creality says, connect the box and switch it on. The touch screen says that a CFS is connected.
+2. **Settings, Printer, CFS**: turn it on. Klipper restarts. If it does not start with the CFS, it is turned off again by itself and the error is shown.
+3. **Filament** now shows the four slots. Up to here nothing has moved. If it says that the box does not answer, stop here.
+4. Check the places. Home, send `G1 Z30 F600`, then move slowly (`F600`) to each of them in `/usr/share/k1os/cfs_k1.cfg` (`cfs_max.cfg`), always first to Y `safe_y`, then along X, then back in Y. At `cut_x` the cutter's lever stands in front of its pin, and the blade meets the filament at `cut_y`. At `purge_x`, `purge_y` the nozzle is over the chute.
+5. The cut ends at `cut_y` + `cut_press`: Y 227 on a K1, Y 307 on a K1 Max. The stock limits are 226 (K1), 227 (K1C, K1 SE) and 306 (K1 Max), and every change is refused when the limit is lower. Only when the toolhead gets there by hand without touching anything, add after the include:
+
+   ```
+   [stepper_y]
+   position_max: 227.5
+   ```
+
+   SimpleAF uses 227.5, and 307.5 on a K1 Max.
+6. Put your own places into `printer.cfg` after the include, for example `[gcode_macro _CFS_VARS]` with `variable_cut_x: 41.5`.
+7. With an empty toolhead touch slot A and load it, then slot B, then unload. Watch the cut and the chute. Only then print.
+
+If the kit has the cutter's switch, add `[cfs]` with `cutter_pin: nozzle_mcu:PA8`. A cut that did not happen is then noticed before the filament is pulled back. The pin is SimpleAF's and is not checked.
+
+A system without the CFS in the other slot does not start with these own `[cfs]` and `[gcode_macro _CFS_VARS]` sections: put a `#` before them first.
+
+To switch it off, use the same switch, and take your own `[cfs]` and `_CFS_VARS` sections out before.
+
+### Without the screen
+
+The switch writes one line at the end of `printer.cfg`, before the `#*#` block: `[include /usr/share/k1os/cfs_k1*.cfg]`, on a K1 Max `cfs_max*.cfg`. The `*` lets an older system in the other slot start without the file. Over HTTP it is Moonraker's `/server/k1os/cfs` (GET), `/server/k1os/cfs/enable` and `/server/k1os/cfs/disable` (POST), from `k1os_cfs.py`.
+
+The box is found by its USB adapter, `usb-1a86_USB_Serial-if00-port0`. Other devices have the same CH340 chip. One that the printer's configuration names already is not taken for a CFS, any other brings up the switch, and nothing more.
+
+## What it does
+
+* In the slicer set up four filaments. `T0` to `T3` are the slots A to D. `CFS_MAP TOOL=1 SLOT=2` takes T1 from slot C until the next restart.
+* The first filament is loaded before the purge line. `START_PRINT` is not changed for this, and neither Creality's service nor `BOX_START_PRINT` is needed.
+* A change lowers the bed to at least 30 mm, cuts, pulls the old filament back, loads the new one, pushes 70 mm down the chute and wipes. `T1 PURGE=40` pushes less.
+* A change that fails pauses the print and says why. **Resume** tries it again.
+* When a spool ends, the print goes on with what is in the tube and pauses when the toolhead's sensor opens. Put a new spool in, or choose another slot with `CFS_MAP`, and resume.
+* While the CFS is on, the sensor behind the printer is switched off.
+
+* On the screen, **Filament** has the slots and the steps of a change, **Home** the slot that prints.
+
+Not there: RFID tags and with them the filament's colour and material, going on from another slot by itself, more than one box, and a panel in Mainsail (the macros `T0` to `T3` are there).
+
+The module is described in zklippy's `docs/CFS.md`.
 
 ## Print-start integration
 
@@ -95,27 +141,10 @@ All external; verify against your own hardware.
   `BOX_START_PRINT_EXTRUDE_MATERIAL START_PRINT=8` before purge).
 - In this repository: `k1os_kalico.cfg` and [KALICO.md](KALICO.md).
 
-## Missing pieces in Datel OS
+## What nobody has checked
 
-1. **Kernel USB serial driver is missing.** The kernel is built without
-   `CONFIG_USB_SERIAL`, so a CH340/CH341 adapter never appears as
-   `/dev/ttyUSB*`. `CONFIG_USB_SERIAL` and `CONFIG_USB_SERIAL_CH341` would have
-   to be added to `k1_defconfig` in
-   [datel-os/datel-linux](https://github.com/datel-os/datel-linux). A CAN-based CFS-C
-   would need SocketCAN support instead.
-2. **zklippy does not load Python Klipper extras.** The community CFS/T0-T3
-   implementations are Python Klipper extras (`creality_cfs.py`, AFC,
-   SimpleAF). zklippy does not support `gcode_shell_command` or
-   `save_variables`. Its source for each release is published as
-   `datel-os-vX.Y.Z-zklippy-src.tar.gz` (see [LICENSES.md](LICENSES.md)).
-3. **No CFS start hook.** Datel OS's `[gcode_macro T0]` is an empty single-tool
-   shim, the stock `START_PRINT`/`gcode_macro.cfg` knows nothing about CFS
-   preparation. A Moonraker/Mainsail
-   start bypasses the Creality local service that would normally arm the box,
-   feed the selected slot and prepare the cutter/purge.
-4. **No CFS UI or management API.** There is no Datel OS component for slot
-   status, RFID/material, remaining weight, load/unload, cutter cleaning,
-   auto-refill or error recovery, nor any CFS panel in Mainsail or `datel-ui`.
-5. **No CFS hardware to test on.** No CFS-equipped printer is available to the
-   project; motor choreography must be validated on real hardware before it is
-   released.
+1. **Everything on a real box.** The simulated one is a model made from the notes linked above. Its answers and times are not recordings.
+2. **The places** of the cutter, the chute and the wiper are SimpleAF's. Kits differ.
+3. **The cutter's switch** on `nozzle_mcu:PA8`, and which way it reads.
+4. **The end of a spool:** whether the extruder pulls the last metre or so through the tube and the buffer by itself.
+5. **The CH341 driver** on the K1: the kernel's configuration has it, no printer has started with it. Neither has udev been seen to make the `by-id` name there.
