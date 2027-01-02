@@ -8,7 +8,7 @@ Website: **[datel-os.github.io/datel-os](https://datel-os.github.io/datel-os/)**
 
 ## Features
 
-- **A current system built from source:** Linux 7.3 ([datel-os/k1-linux](https://github.com/datel-os/k1-linux)), Klipper with open firmware on all three microcontrollers, Moonraker and Mainsail. The Klipper host is zklippy, one native program.
+- **A current system built from source:** Linux 7.3 ([datel-os/datel-linux](https://github.com/datel-os/datel-linux)), Klipper with open firmware on all three microcontrollers, Moonraker and Mainsail. The Klipper host is zklippy, one native program.
 - **Touch screen** of its own, datel-ui: printing, temperatures, files with thumbnails, filament loading, calibration, Wi-Fi and settings.
 - **First-start guide** that connects the network, levels the bed, calibrates the input shaper and tunes the nozzle, in about 11 minutes.
 - **Camera** as snapshots and low-latency WebRTC video from the hardware encoder, in Mainsail and OrcaSlicer; [timelapse](docs/CAMERA.md) and a [Twitch stream](docs/TWITCH.md) with the print's status in the picture.

@@ -11,7 +11,7 @@ LIC_FILES_CHKSUM = "file://COPYING;md5=1707d6db1d42237583f50183a5651ecb"
 # Ingenic's SDK as NebulaOS publishes it for the Ender-3 V3 KE, directory
 # u-boot/; that directory has not changed since the repository's first commit.
 # (Datel OS's kernel came from the same tree up to 0.5.1; it is now
-# zales/k1-linux, which has no bootloader.)
+# datel-os/datel-linux, which has no bootloader.)
 SRC_URI = "git://github.com/NebulaOS-KE/NebulaOS-kernel.git;protocol=https;branch=openke;subpath=u-boot \
            file://creality_k1.h \
            file://boards-creality_k1.cfg \

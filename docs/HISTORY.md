@@ -12,13 +12,13 @@ Version 0.9.0 is 0.8.2 with a new zklippy. The host does what it did, and sends 
 * **Errors keep their text.** Seven places where a cleanup or the MCU layer lost or replaced the message of an error are fixed (homing, probing, the load cell probe, `PID_CALIBRATE`, macros, a failed command, a protocol error at connect).
 * Inside, events are named by typed keys and the well-known objects by tags, so a wrong type no longer compiles; and its tests fail on a missing fixture instead of passing without comparing anything.
 
-Version 1.0.0 is 0.10.0 with **the screen**. The kernel drives the K1's display controller, its panel and the touch controller (k1-linux pull request 34), and GuppyScreen, which was in the image all along waiting for a framebuffer, now starts on it: the printer can be used from its own screen again, as with the stock firmware. The backlight is on or off (no dimming yet), and only the panel the reference printer has (`lcm_id=3`) is known; a K1 with another panel shows the boot logo and then stays dark. On 28 November 2026 the kernel of this release was booted on the reference printer with the system of 0.10.0's sources: the console and then GuppyScreen on the panel, upright, and touches landing on its buttons. **No print has run with the screen on.**
+Version 1.0.0 is 0.10.0 with **the screen**. The kernel drives the K1's display controller, its panel and the touch controller (datel-linux pull request 34), and GuppyScreen, which was in the image all along waiting for a framebuffer, now starts on it: the printer can be used from its own screen again, as with the stock firmware. The backlight is on or off (no dimming yet), and only the panel the reference printer has (`lcm_id=3`) is known; a K1 with another panel shows the boot logo and then stays dark. On 28 November 2026 the kernel of this release was booted on the reference printer with the system of 0.10.0's sources: the console and then GuppyScreen on the panel, upright, and touches landing on its buttons. **No print has run with the screen on.**
 
 Version 0.10.0 is 0.9.1 with what was built and tried on the reference printer on 23 November 2026:
 * **A release is started on the printer before it is published.** The release workflow writes the built files into the slot that is not running, starts them as a trial, runs its checks and returns ([docs/RELEASE.md](RELEASE.md#the-test-on-the-printer)). A published release has passed that.
 * **`SLOT_KEEP` in Mainsail's console** keeps a new system after its trial boot, for a printer nobody has SSH on, and the stock updater's own script installed the `.ota.img` package ([docs/INSTALL.md](INSTALL.md#the-otaimg-package)).
 * **The system serves the open bootloader's boot counter** (`fw_setenv`, `k1os-slot arm`), and its kernel lets a watchdog that the bootloader started live until systemd takes it over ([docs/BOOTLOADER.md](BOOTLOADER.md)). The bootloader itself is not in the release and nothing installs it; with the stock one all of this stays idle.
-* The kernel also treats an oops as a panic and has no uevent helper (k1-linux pull request 31).
+* The kernel also treats an oops as a panic and has no uevent helper (datel-linux pull request 31).
 
 What ran before this release, on 23 November 2026: the image built from this version's sources, the version number apart. It was written into the second slot, started as a counted trial with the bootloader's watchdog at 30 s, passed the 23 checks of `tools/release-test-checks.py` with zklippy ready, and was kept. **No print has run on it, nor on its kernel.** On a printer with the stock bootloader this image has not run at all: the reference printer has had the open one since that day.
 
@@ -34,7 +34,7 @@ What ran on the reference printer for the versions before it, on 17 November 202
 ## 1.0.1
 
 Version 1.0.1 is 1.0.0 with the start of the system on the screen:
-* **The kernel's messages on the panel** while the system starts, under two Datel OS birds (one per CPU, where other machines show penguins), between the boot logo and GuppyScreen (k1-linux pull request 35). The serial console stays the system console.
+* **The kernel's messages on the panel** while the system starts, under two Datel OS birds (one per CPU, where other machines show penguins), between the boot logo and GuppyScreen (datel-linux pull request 35). The serial console stays the system console.
 * **No cursor or login prompt under GuppyScreen.** The console's blinking cursor showed through the UI; tty1 is now in graphics mode while GuppyScreen runs, and there is no login on it.
 * `tools/rtos-splash.py`, which puts the Datel OS logo into the RTOS's boot picture by hand, keeps each picture's format.
 * The README says what Datel OS is, what it does and how to install it; the rest moved into `docs/`. The website is at <https://datel-os.github.io/datel-os/>.
@@ -44,8 +44,8 @@ What ran before this release, on 28 November 2026: the image of these sources, t
 ## 1.1.0
 
 Version 1.1.0 is 1.0.1 with Datel OS's own touch screen and the board's buzzer:
-* **datel-ui in place of GuppyScreen.** The screen is now Datel OS's own (datel-os/k1-datel-ui, Zig on LVGL 9.3): the print in progress one touch away, files with thumbnails, control, guided filament loading, calibration, Wi-Fi and settings. Its source comes with every release, as zklippy's does.
-* **The buzzer.** The board's piezo buzzer on PC20 (k1-linux pull request 37) sounds when a print finishes or fails; `M300`, `BEEP` and `BUZZER_*` work in macros, `k1os-beep` over SSH ([docs/BUZZER.md](BUZZER.md)). A printer configured by an earlier version needs one include line for the macros.
+* **datel-ui in place of GuppyScreen.** The screen is now Datel OS's own (datel-os/datel-ui, Zig on LVGL 9.3): the print in progress one touch away, files with thumbnails, control, guided filament loading, calibration, Wi-Fi and settings. Its source comes with every release, as zklippy's does.
+* **The buzzer.** The board's piezo buzzer on PC20 (datel-linux pull request 37) sounds when a print finishes or fails; `M300`, `BEEP` and `BUZZER_*` work in macros, `k1os-beep` over SSH ([docs/BUZZER.md](BUZZER.md)). A printer configured by an earlier version needs one include line for the macros.
 * The release runner fetches each private repository with its own read-only key.
 
 What ran before this release, on 28 and 29 November 2026: the image of these sources, the version number apart, in the second slot of the reference printer: a trial boot with the bootloader's watchdog at 30 s, the 23 release checks passed, datel-ui up on the panel with no restart, and kept; the buzzer heard through `k1os-beep`, `M300` and Moonraker. datel-ui was clicked through on the printer (every page of Settings, Print with 64 files, Control); three faults found that way are fixed in it (a crash opening Print, wrong colours, a crash with more files than thumbnail slots). **No print has run with the screen on.**

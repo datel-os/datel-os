@@ -1,6 +1,6 @@
 SUMMARY = "Linux 7.3 for the Creality K1 (Ingenic X2000)"
 DESCRIPTION = "kernel.org's stable Linux 7.3 with what the K1's board needs, from \
-datel-os/k1-linux: the X2000 as a SoC of upstream's Ingenic platform, drivers for its \
+datel-os/datel-linux: the X2000 as a SoC of upstream's Ingenic platform, drivers for its \
 clocks, interrupt controller, timer and second CPU, upstream's drivers with the X2000 \
 added for its other devices, the board's device tree, and the driver for the Helix \
 codec (/dev/helix)."
@@ -9,7 +9,7 @@ LIC_FILES_CHKSUM = "file://COPYING;md5=6bc538ed5bd9a7fc9398086aedcd7e46"
 
 inherit kernel
 
-# main of datel-os/k1-linux. Everything reaches that branch through pull requests,
+# main of datel-os/datel-linux. Everything reaches that branch through pull requests,
 # and each of them says what it was checked with on the printer; the commit
 # here is pull request 44, kernel.org's stable 7.3.11. Below it are pull request
 # 43 (the log names the panel that was taken, and warns about an lcm_id it does
@@ -27,7 +27,7 @@ inherit kernel
 # survives the kernel's start (docs/BOOTLOADER.md), pull request 31 (an oops is a panic, no uevent helper), pull request 30,
 # which sets the CPU to 912 MHz, the X2000 on upstream's Ingenic platform
 # (pull requests 26 to 28) and the README of pull request 29.
-SRC_URI = "git://github.com/datel-os/k1-linux.git;protocol=https;branch=main \
+SRC_URI = "git://github.com/datel-os/datel-linux.git;protocol=https;branch=main \
            file://logo_datel_clut224.ppm"
 SRCREV = "2e1c37fb4c78e48bca26937a3c99505066d2051b"
 # kernel.bbclass moves the tree from here to where the other recipes look for it

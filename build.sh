@@ -35,8 +35,8 @@ if [ "$(uname -s)" = Darwin ] && [ -n "${SSH_AUTH_SOCK:-}" ]; then
   AGENT=(-v /run/host-services/ssh-auth.sock:/run/host-services/ssh-auth.sock
          -e SSH_AUTH_SOCK=/run/host-services/ssh-auth.sock)
 else
-  for pair in "k1-zklippy:${ZKLIPPY_DEPLOY_KEY:-$HOME/.ssh/k1-zklippy-deploy}" \
-              "k1-datel-ui:${DATEL_UI_DEPLOY_KEY:-$HOME/.ssh/k1-datel-ui-deploy}"; do
+  for pair in "datel-zklippy:${ZKLIPPY_DEPLOY_KEY:-$HOME/.ssh/k1-zklippy-deploy}" \
+              "datel-ui:${DATEL_UI_DEPLOY_KEY:-$HOME/.ssh/k1-datel-ui-deploy}"; do
     [ -r "${pair#*:}" ] && AGENT+=(-v "${pair#*:}:/run/deploy-src/${pair%%:*}:ro")
   done
 fi

@@ -20,7 +20,7 @@
 # WATCHDOG=<seconds> with --switch: with the open bootloader, a kernel of the
 # new slot that hangs without a panic is reset after that long and counted.
 # Only for an image whose kernel takes a running watchdog over (Datel OS's
-# kernels from k1-linux's "leave a watchdog the boot loader started as it is"
+# kernels from datel-linux's "leave a watchdog the boot loader started as it is"
 # on); an older one is reset by it within a second.
 #
 # Datel OS boots as a trial: its first step points the marker back at the
