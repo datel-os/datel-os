@@ -8,7 +8,7 @@ HOMEPAGE = "https://github.com/datel-os/datel-zklippy"
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://COPYING;md5=1ebbd3e34237af26da5dc08a4e440464"
 
-# A private repository: the build fetches it over SSH with the agent of whoever
+# The build fetches it over SSH with the agent of whoever
 # runs build.sh (it forwards the agent into the build container), with
 # GitHub's host keys pinned in files/github_known_hosts.
 SRC_URI = "git://git@github.com/datel-os/datel-zklippy.git;protocol=ssh;branch=main \
