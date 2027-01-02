@@ -19,11 +19,13 @@ Website: **[datel-os.github.io/datel-os](https://datel-os.github.io/datel-os/)**
 
 ## The screen
 
-datel-ui on the K1's 800×480 panel:
+datel-ui on the printer's 800×480 panel, recorded on a K1:
+
+<img src="site/screenshots/datel-ui.gif" width="640" alt="Going through the screens: files, a file's details, control, the nozzle's temperature, filament, calibration, settings">
 
 <table>
 <tr>
-<td><img src="site/screenshots/home-printing.png" width="400" alt="Home while printing"><br>Home while printing</td>
+<td><img src="site/screenshots/home-printing.png" width="400" alt="Home while printing"><br>Home while printing (simulator)</td>
 <td><img src="site/screenshots/home.png" width="400" alt="Home, ready to print"><br>Home, ready to print</td>
 </tr>
 <tr>
@@ -36,10 +38,14 @@ datel-ui on the K1's 800×480 panel:
 </tr>
 <tr>
 <td><img src="site/screenshots/temperature.png" width="400" alt="Setting a temperature"><br>Setting a temperature</td>
-<td><img src="site/screenshots/setup.png" width="400" alt="First-start guide: the self-check"><br>First-start guide: the self-check</td>
+<td><img src="site/screenshots/setup.png" width="400" alt="First-start guide: the self-check"><br>First-start guide: the self-check (simulator)</td>
 </tr>
 <tr>
 <td><img src="site/screenshots/update.png" width="400" alt="System update"><br>System update</td>
+<td><img src="site/screenshots/file.png" width="400" alt="A file's details"><br>A file's details</td>
+</tr>
+<tr>
+<td><img src="site/screenshots/calibrate.png" width="400" alt="Calibrate"><br>Calibrate</td>
 <td></td>
 </tr>
 </table>
