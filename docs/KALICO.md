@@ -32,6 +32,7 @@ Firmware updates work after any kind of start. `k1os-mcu-update` first probes fo
 - Takes the mesh's corners and number of points from the stock `[bed_mesh]`, and from them the bed's centre, where `ACCURATE_HOME_Z` probes: 5 to 215 mm and 110, 110 on the K1, 5 to 295 mm and 150, 150 on the K1 Max.
 - Drops the Z homing speeds of the stock file. The K1 Max's has them (10 mm/s, then 1 mm/s), and they would win over the probe's 3 mm/s. No probing move aims more than 5 mm below the bed, as on the K1; the K1 Max's file allows 10.
 - Everything else that differs between the printers (belts, limits, fans, the bed heater) stays as the stock files have it.
+- On every start, moves the probe's `z_offset` from `k1os_kalico.cfg` to the `SAVE_CONFIG` block of `printer.cfg`, unless the block has one already. Klipper refuses to save a value that differs from one in an included file, and the screen saves the Z offset there after a print.
 - On every start, rewrites a load cell tare saved as one number into one value per strain gauge, which Kalico `nov2026` requires (`reference_tare_counts has 1 values, expected 4` otherwise). The sum is divided evenly, so the total stays the same; `LOAD_CELL_CALIBRATE` replaces the shares with measured ones. The file from before the change is kept as `printer.cfg.single-tare`.
 
 ## Calibration

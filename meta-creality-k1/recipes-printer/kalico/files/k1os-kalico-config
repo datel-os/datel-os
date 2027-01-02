@@ -6,7 +6,8 @@ sensorless.cfg are edited in place after a backup; k1os_kalico.cfg is
 included for the load cell probe, bed mesh and shims.
 
 Every start it also brings the saved load cell tare up to the form the
-installed Kalico reads (one value per strain gauge).
+installed Kalico reads (one value per strain gauge) and adds what a
+configuration made by an older image lacks.
 """
 import glob, os, re, shutil, sys
 
@@ -368,6 +369,59 @@ def add_override_includes(path):
     print("k1os-kalico-config: %s now includes %s" % (path, ", ".join(names)))
 
 
+Z_OFFSET_LINE = re.compile(r"^z_offset\s*[:=]\s*(-?[\d.]+)\s*(?:[#;].*)?$", re.M)
+
+
+def write_synced(path, text):
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def move_z_offset(kalico_cfg, printer_cfg):
+    """Move the probe's z_offset from k1os_kalico.cfg to the SAVE_CONFIG block
+    of printer.cfg. Klipper refuses SAVE_CONFIG when the value to save differs
+    from one in an included file, so Z_OFFSET_APPLY_PROBE could not be saved.
+    A value that is in the block already is the newer one and stays."""
+    if not os.path.exists(kalico_cfg) or not os.path.exists(printer_cfg):
+        return
+    out, value = [], None
+    for name, lines in sections(open(kalico_cfg).read()):
+        if name == "load_cell_probe":
+            for i, l in enumerate(lines):
+                m = Z_OFFSET_LINE.match(l)
+                if m:
+                    value = m.group(1)
+                    lines[i] = ("# z_offset is in the SAVE_CONFIG block of "
+                                "printer.cfg, it was %s here\n" % value)
+        out.extend(lines)
+    if value is None:
+        return
+    text = open(printer_cfg).read()
+    main, mark, save = text.partition(SAVE_CONFIG_MARK)
+    # one written into printer.cfg itself wins over the included file's
+    for name, lines in sections(main):
+        if name == "load_cell_probe":
+            for m in Z_OFFSET_LINE.finditer("".join(lines)):
+                value = m.group(1)
+    save = mark + save if mark else SAVE_CONFIG_HEADER
+    sec = re.search(r"^#\*# \[load_cell_probe\]\n((?:#\*# (?!\[).*\n?)*)", save, re.M)
+    if not sec:
+        save = save.rstrip("\n") + "\n#*#\n#*# [load_cell_probe]\n#*# z_offset = %s\n" % value
+    elif not re.search(r"^#\*# z_offset\s*[:=]", sec.group(1), re.M):
+        save = save[:sec.start(1)] + "#*# z_offset = %s\n" % value + save[sec.start(1):]
+    # printer.cfg first: in between, both files hold a z_offset, which loads
+    new = (main if mark else main.rstrip("\n") + "\n\n") + save
+    if new != text:
+        write_synced(printer_cfg, new)
+    write_synced(kalico_cfg, "".join(out))
+    print("k1os-kalico-config: z_offset moved from %s to the SAVE_CONFIG block "
+          "of %s" % (kalico_cfg, printer_cfg))
+
+
 # The two switches of the stock printer.cfg: at the inlet and in the toolhead.
 FILAMENT_SENSORS = ("filament_switch_sensor filament_sensor",
                     "filament_switch_sensor filament_sensor_2")
@@ -528,6 +582,7 @@ def main():
         add_extruder_run_current(os.path.join(CFG, "k1os_kalico.cfg"))
         add_override_includes(os.path.join(CFG, "printer.cfg"))
         add_sensor_debounce(os.path.join(CFG, "printer.cfg"))
+        move_z_offset(os.path.join(CFG, "k1os_kalico.cfg"), os.path.join(CFG, "printer.cfg"))
         return 0
     if not os.path.exists(os.path.join(CFG, "printer.cfg")):
         print("k1os-kalico-config: no printer.cfg yet", file=sys.stderr)
@@ -563,6 +618,7 @@ def main():
     add_start_print_material(os.path.join(CFG, "gcode_macro.cfg"))
     add_override_includes(os.path.join(CFG, "printer.cfg"))
     add_sensor_debounce(os.path.join(CFG, "printer.cfg"))
+    move_z_offset(os.path.join(CFG, "k1os_kalico.cfg"), os.path.join(CFG, "printer.cfg"))
     if "reference_tare_counts" not in open(os.path.join(CFG, "printer.cfg")).read():
         open(TARE_PENDING, "w").close()
     open(MARK, "w").write(bak + "\n")
