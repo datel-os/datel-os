@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Host tests for k1os-kalico-config's chamber hooks and START_PRINT MATERIAL.
+"""Host tests for k1os-kalico-config's chamber hooks, START_PRINT MATERIAL and the
+move of the probe's z_offset.
 
     python3 k1os-kalico-config-test.py <path to k1os-kalico-config>
 
@@ -103,6 +104,42 @@ try:
     mod.add_start_print_material(path)
     check("user-modified START_PRINT is untouched",
           open(path, encoding="utf-8").read() == modified_start)
+
+    # The probe's z_offset moves to the SAVE_CONFIG block, where it can be saved.
+    def moved(kalico, printer):
+        k, p = os.path.join(tmp, "z-kalico.cfg"), os.path.join(tmp, "z-printer.cfg")
+        open(k, "w", encoding="utf-8").write(kalico)
+        open(p, "w", encoding="utf-8").write(printer)
+        mod.move_z_offset(k, p)
+        first = open(k, encoding="utf-8").read(), open(p, encoding="utf-8").read()
+        mod.move_z_offset(k, p)
+        again = open(k, encoding="utf-8").read(), open(p, encoding="utf-8").read()
+        check("move_z_offset is idempotent", first == again)
+        return first
+
+    frag = open(os.path.join(os.path.dirname(SCRIPT), "k1os_kalico.cfg"), encoding="utf-8").read()
+    head = "[include k1os_kalico.cfg]\n[printer]\nmax_accel: 20000\n\n"
+    tare = ("#*#\n#*# [load_cell_probe]\n#*# counts_per_gram = 116.71463\n"
+            "#*# reference_tare_counts = 1, 2, 3, 4\n#*#\n#*# [input_shaper]\n#*# shaper_type_x = ei\n")
+    k, p = moved(frag, head + mod.SAVE_CONFIG_HEADER + tare)
+    check("z_offset left the shipped k1os_kalico.cfg", not mod.Z_OFFSET_LINE.search(k))
+    check("nothing else in it changed", len(k.splitlines()) == len(frag.splitlines())
+          and sum(a != b for a, b in zip(k.splitlines(), frag.splitlines())) == 1)
+    check("z_offset is in the probe's saved section",
+          p == head + mod.SAVE_CONFIG_HEADER + tare.replace(
+              "[load_cell_probe]\n", "[load_cell_probe]\n#*# z_offset = -0.01\n"), p)
+    k, p = moved(frag, head + mod.SAVE_CONFIG_HEADER + tare.replace(
+        "#*# counts", "#*# z_offset = 0.040\n#*# counts"))
+    check("a saved z_offset stays", "z_offset = 0.040" in p and "-0.01" not in p, p)
+    k, p = moved(frag, head)
+    check("a printer.cfg without the block gets one",
+          p == head.rstrip("\n") + "\n\n" + mod.SAVE_CONFIG_HEADER.rstrip("\n")
+          + "\n#*#\n#*# [load_cell_probe]\n#*# z_offset = -0.01\n", p)
+    k, p = moved(frag, head + "[load_cell_probe]\nz_offset: -0.16 # mine\n\n" + mod.SAVE_CONFIG_HEADER + tare)
+    check("one set in printer.cfg itself is the one that counts", "#*# z_offset = -0.16\n" in p, p)
+    other = "[probe]\nz_offset: 1\n"
+    k, p = moved(other, head)
+    check("another section's z_offset is left alone", (k, p) == (other, head))
 
     # Missing file is harmless.
     mod.add_chamber_hooks(os.path.join(tmp, "missing.cfg"))
