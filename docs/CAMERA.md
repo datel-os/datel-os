@@ -26,7 +26,7 @@ Moonraker gets three cameras, all from the same camera:
 
 Mainsail shows every camera at once until one is picked, and the pick is stored for all browsers; the first boot picks **K1 (WebRTC)**, an update from an older release does that once as well.
 
-`k1os-camera` starts the encoder (k1os-stream's pipeline, built into it: JPEG decode, overlay and H.264 on the Helix) for the first viewer and stops it after the last one leaves, so the WebRTC camera costs nothing while nobody watches. A viewer who joins gets a key picture at once and sees the picture in under half a second. A picture is made when a camera frame arrives, so the stream runs at the camera's own rate (30.03 frames a second where 30 are asked for) and no frame is shown twice or left out; when the camera is slower than the frame rate that is set, or gone, the last picture is sent again. The picture follows the Twitch settings in `/usr/data/k1os/twitch.env` (bitrate, frame rate, overlay); changing them in the TWITCH dialog restarts `k1os-camera`, and an open WebRTC view reconnects. Signalling is camera-streamer's protocol, `POST /webcam/webrtc`; the daemon is an ICE-lite agent and offers one UDP port per viewer on the address that viewer reached the printer by, so it works on the local network and over a VPN, not through NAT. Packets a viewer reports as lost are sent again. With one WebRTC viewer at 1280×720 and 30 fps the daemon uses about 8 MB of memory and, encoder included, 7 % of one core without the overlay and 8 % with the status bar. The graph panels are put into the picture on the CPU, four pixels at a time: with them and a reader of `/stream.h264` instead of a viewer the daemon uses 7.6 % of one core, where it took 15.0 % while they were drawn a byte at a time.
+`k1os-camera` starts the encoder (k1os-stream's pipeline, built into it: JPEG decode, overlay and H.264 on the Helix) for the first viewer and stops it after the last one leaves, so the WebRTC camera costs nothing while nobody watches. A viewer who joins gets a key picture at once and sees the picture in under half a second. A picture is made when a camera frame arrives, so the stream runs at the camera's own rate (30.03 frames a second where 30 are asked for) and no frame is shown twice or left out; when the camera is slower than the frame rate that is set, or gone, the last picture is sent again. The picture follows the Twitch settings in `/usr/data/k1os/twitch.env` (bitrate, frame rate, overlay); changing them in the TWITCH dialog restarts `k1os-camera`, and an open WebRTC view reconnects. Signalling is camera-streamer's protocol, `POST /webcam/webrtc`; the daemon is an ICE-lite agent and offers one UDP port per viewer on the address that viewer reached the printer by, so it works on the local network and over a VPN, not through NAT. Packets a viewer reports as lost are sent again. With one WebRTC viewer at 1280×720 and 30 fps the daemon uses about 8 MB of memory and, encoder included, 7 % of one core without the overlay and 8 % with the status bar. The graph panels are put into the picture on the CPU, four pixels at a time: with them and a reader of `/stream.h264` instead of a viewer the daemon uses 7.6 % of one core.
 
 ### Viewer limits
 
@@ -36,7 +36,7 @@ Mainsail's own (up to 2.20.0 at least) WebRTC player could keep a place that nob
 
 ### OrcaSlicer
 
-OrcaSlicer's device tab on macOS is an embedded WebKit browser. WebKit fails a `fetch()` of a `multipart/x-mixed-replace` body ("Load failed"), and Mainsail's MJPEG player reads the stream with `fetch()`, so it reported "Error while connecting to …/webcam/?action=stream". nginx now labels the same bytes `multipart/mixed` for that request (Mainsail's worker sends `Accept: */*` and `?timestamp=`); an `<img>` or a browser tab still gets `multipart/x-mixed-replace`. All three cameras work there, **K1 (WebRTC)** included.
+OrcaSlicer's device tab on macOS is an embedded WebKit browser. WebKit fails a `fetch()` of a `multipart/x-mixed-replace` body ("Load failed"), and Mainsail's MJPEG player reads the stream with `fetch()`, so it would report "Error while connecting to …/webcam/?action=stream". nginx therefore labels the same bytes `multipart/mixed` for that request (Mainsail's worker sends `Accept: */*` and `?timestamp=`); an `<img>` or a browser tab still gets `multipart/x-mixed-replace`. All three cameras work there, **K1 (WebRTC)** included.
 
 ## Timelapse
 
@@ -54,7 +54,7 @@ Timelapse uses [moonraker-timelapse](https://github.com/mainsail-crew/moonraker-
 2. Print. The panel shows the frames and renders the video when the print ends; `TIMELAPSE_RENDER` renders on demand.
 3. The video appears in the Timelapse panel and under `/usr/data/k1os/timelapse/`.
 
-The panel's CRF setting becomes the encoder's fixed quantiser (QP = CRF + 5, default 28). The macros are included by `k1os_kalico.cfg`; a printer converted before 8 November 2026 needs `[include /usr/share/k1os/timelapse.cfg]` added by hand.
+The panel's CRF setting becomes the encoder's fixed quantiser (QP = CRF + 5, default 28). The macros are included by `k1os_kalico.cfg`.
 
 ### Options
 

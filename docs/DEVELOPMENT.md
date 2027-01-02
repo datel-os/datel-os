@@ -16,7 +16,7 @@ zklippy and the touch screen, datel-ui, come from [datel-os/datel-zklippy](https
 
 * On the Mac, `build.sh` forwards your SSH agent into the build container (Docker Desktop's). The agent needs the key of any GitHub account: `ssh -T git@github.com` greets you by name.
 * Elsewhere, `build.sh` hands each repository's key file into the container as `/run/k1-deploy/<repository>`, and the recipe's `GIT_SSH_COMMAND` uses that key alone. The files are `ZKLIPPY_DEPLOY_KEY` (default `~/.ssh/k1-zklippy-deploy`) and `DATEL_UI_DEPLOY_KEY` (default `~/.ssh/k1-datel-ui-deploy`).
-* The release runner on the NAS has that file: a read-only deploy key of the repository, created on 17 Nov 2026 (see [RELEASE.md](RELEASE.md)).
+* The release runner has such read-only deploy keys, see [RELEASE.md](RELEASE.md).
 
 Both are GPL-3.0, and every release carries the source of the versions in its image.
 
@@ -33,21 +33,22 @@ Both are GPL-3.0, and every release carries the source of the versions in its im
 | `recipes-core/k1os-base/` | Datel OS services: data directory setup, trial boot and slot confirmation, Wi-Fi MAC, camera and printer-name seeding, `k1os-slot` |
 | `recipes-core/images/k1-image.bb` | The image |
 | `recipes-core/datel-branding/` | Hostname, MOTD, prompt, Mainsail logo |
-| `recipes-printer/` | `zklippy`, `kalico` (`kalico-common` goes into the image: Klipper's example configs and docs and the configuration conversion; `kalico`, the Python host, does not), `k1-mcu-firmware`, `k1os-mcu-update`, `moonraker`, `mainsail`, `datel-ui` (the touch screen; `guppyscreen` stays as a recipe, not in the image), `k1os-camera`, `moonraker-timelapse`, `k1os-helix`, `k1os-stream` |
+| `recipes-core/k1os-trace/`, `k1os-buzzer/`, `k1os-diagnostics/`, `k1os-safety/`, `k1os-chamber/` | The flight recorder, the buzzer, and three Moonraker components with a README of their own: [diagnostics](../meta-creality-k1/recipes-core/k1os-diagnostics/README.md), [safety supervisor](../meta-creality-k1/recipes-core/k1os-safety/README.md), [chamber profiles](../meta-creality-k1/recipes-core/k1os-chamber/README.md) |
+| `recipes-printer/` | `zklippy`, `kalico` (`kalico-common` goes into the image: Klipper's example configs and docs and the configuration conversion; `kalico`, the Python host, does not), `k1-mcu-firmware`, `k1os-mcu-update`, `moonraker`, `mainsail`, `datel-ui` (the touch screen; `guppyscreen` stays as a recipe, not in the image), `k1os-camera`, `moonraker-timelapse`, `k1os-helix`, `k1os-stream`, `k1os-metrics` |
 | `recipes-httpd/nginx/` | Mainsail and camera proxy configuration |
-| `recipes-devtools/zig/` | The Zig compiler (official binary) that builds `zklippy`, `k1os-camera` and `k1os-helix` |
+| `recipes-devtools/zig/` | The Zig compiler (official binary) that builds `zklippy`, `datel-ui`, `k1os-camera`, `k1os-helix` and `k1os-metrics` |
 | `recipes-bsp/k1-wifi-nvram/` | Wi-Fi module calibration file |
-| `recipes-bsp/u-boot-k1/` | An open bootloader (SPL and U-Boot 2013.07 from Ingenic's SDK, with a boot counter); built only on request, written nowhere, see [BOOTLOADER.md](BOOTLOADER.md) |
-| `recipes-devtools/gcc/` | gcc built for FP64 and NaN 2008 |
+| `recipes-bsp/u-boot-k1/` | An open bootloader (SPL and U-Boot 2013.07 from Ingenic's SDK, with a boot counter); built only on request and installed by hand, see [BOOTLOADER.md](BOOTLOADER.md) |
+| `recipes-devtools/gcc/`, `python/`, `qemu/` | gcc built for FP64 and NaN 2008, Python built with a profile of what the printer runs, two fixes for building on a host with 16 KiB pages |
 | `recipes-python/`, `recipes-connectivity/` | Python dependencies of Moonraker, sshd on a read-only root |
 
 ## What it is built on
 
-- **Kernel:** Linux 7.3.11, kernel.org's stable kernel plus the K1's support, from [datel-os/datel-linux](https://github.com/datel-os/datel-linux) at the commit of `main` that `linux-x2000_7.3.bb` pins. That repository's README says how it is put together: the X2000 is one of the SoCs of upstream's Ingenic platform; its clocks, interrupt controller, timer and second CPU have drivers written from Ingenic's SDK kernel 6.6 (the tree NebulaOS keeps for the Ender-3 V3 KE) in the form of upstream's drivers for related chips, its other devices run on upstream's drivers with the X2000 added, everything reaches `main` through pull requests, and each of those says what it was checked with on a printer. The kernel is preemptible (`CONFIG_PREEMPT`), not PREEMPT_RT, which mainline does not offer for MIPS. Releases up to 0.5.1 shipped the SDK kernel 6.6.157 with PREEMPT_RT.
+- **Kernel:** Linux 7.3.11, kernel.org's stable kernel plus the K1's support, from [datel-os/datel-linux](https://github.com/datel-os/datel-linux) at the commit of `main` that `linux-x2000_7.3.bb` pins. That repository's README says how it is put together: the X2000 is one of the SoCs of upstream's Ingenic platform; its clocks, interrupt controller, timer and second CPU have drivers written from Ingenic's SDK kernel 6.6 (the tree NebulaOS keeps for the Ender-3 V3 KE) in the form of upstream's drivers for related chips, its other devices run on upstream's drivers with the X2000 added, everything reaches `main` through pull requests, and each of those says what it was checked with on a printer. The kernel is preemptible (`CONFIG_PREEMPT`), not PREEMPT_RT, which mainline does not offer for MIPS.
 - **Configuration:** the tree's `k1_defconfig`, taken as it is. The recipe adds only the wireless regulatory database as built-in firmware and stops the build if an option the image depends on is missing. `uname -r` is `7.3.11`, and the modules (brcmfmac and the USB network adapters) come from the same build.
 - **Device tree:** `arch/mips/boot/dts/ingenic/creality-k1.dts` of that tree, built into the kernel: console, MCU UARTs, eMMC, Wi-Fi, USB, the codec's 32 MiB of memory, the area for the kernel log kept over a restart. `hardware/` here holds the stock files its values come from.
 - **System:** Yocto 6.0 wrynose (openembedded-core, meta-poky, meta-oe, meta-python, meta-networking, meta-webserver, meta-arm for the MCU toolchain), systemd, read-only root.
-- **Update package:** the image type `creality-ota` produces an `.img` that the stock updater and a future own updater install. It holds the kernel and the system squashfs and goes into the inactive set of partitions.
+- **Update package:** the image type `creality-ota` produces an `.img` that the stock updater installs. It holds the kernel and the system squashfs and goes into the inactive set of partitions.
 
 ## Design decisions worth knowing
 
@@ -83,11 +84,6 @@ Things to know when changing it: the codec's memory is cached in the program, so
 - WPA3: brcmfmac hands the password to the chip, whose firmware does the authentication (SAE offload). That takes wpa_supplicant 2.11 or later, so the layer carries openembedded-core's recipe for 2.12.2 (wrynose has 2.11). datel-ui sets a network up for WPA3 when its access point offers it; one saved before that stays WPA2.
 - Which access point of a network the printer takes is wpa_supplicant's choice, and the image changes it in two places. A patch to its ranking of scan results (`recipes-connectivity/wpa-supplicant`): upstream lets the throughput estimate decide between two access points whose signal-to-noise ratios, both capped at 25 dB, are less than 7 dB apart, so an 802.11n access point at -70 dBm went before an 802.11g one at -30 dBm. And `/etc/k1os/wpa_supplicant.conf`, read after the user's file, sets a background scan (`bgscan`) for while the signal is weak, so that the printer leaves an access point it only got because the better one did not answer. The chip's own roaming stays off (`/etc/modprobe.d/k1os-wifi.conf`). The measurements are in [NOTES.md](NOTES.md).
 - `clock_gettime` is a system call and costs about 0.7 µs, of which 0.4 µs is the system call itself: the kernel's vDSO cannot read the X2000's timer. The coarse clocks (`CLOCK_MONOTONIC_COARSE`, in 10 ms steps) are answered from the vDSO in 0.06 µs.
-- The RAM for Linux is 216 MiB with the codec's DMA pool. Input shaper fitting on the printer does not fit in it; `tools/shaper-fit.sh` does it on the computer.
+- Linux has about 209 MiB of RAM; 32 MiB more are set aside for the video codec.
 
-## Branches
-
-- `main`: what the releases are built from.
-- `feat/uboot`: an open U-Boot with a boot counter, not verified on the printer.
-
-Releases are tags `vX.Y.Z` built by a self-hosted runner, see [RELEASE.md](RELEASE.md). The engineering log with dated findings is [NOTES.md](NOTES.md).
+Releases are tags `vX.Y.Z` on `main`, built by a self-hosted runner, see [RELEASE.md](RELEASE.md). The engineering log with dated findings is [NOTES.md](NOTES.md).

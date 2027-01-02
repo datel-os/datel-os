@@ -265,36 +265,18 @@ on hardware that has not been tested live yet.
 
 ## zklippy capability findings
 
-Evidence from the shipped zklippy binary
-(`/usr/share/klipper/zklippy`, recipe `zklippy_git.bb` SRCREV
-`b4d6d495217d39baf02552821a415bc777268cbf`, size 5,015,104 bytes) by extracting
-printable strings, plus the pellcorp/kalico `nov2026` sources
-(SRCREV `e907be1bf7d126658f1e2fa5c39ed971551d82e2`) used for `kalico-common`
-docs and for the CSV formats. You can reproduce the string check with any
-strings tool (`strings -t d zklippy | grep ...`).
+zklippy has only the parts of Kalico a K1 needs, and it does not load Python
+extras.
 
-| Capability | zklippy | Evidence / consequence |
-|---|---|---|
-| `SHAPER_CALIBRATE` | **works** | `SHAPER_CALIBRATE` @257816, `TEST_RESONANCES` @255993, `MEASURE_AXES_NOISE` @258031, `Disabled [input_shaper] for resonance testing`; `docs/HISTORY.md` 1.3.0 records live runs (X 2hump_ei 46.6 Hz, Y zv 53.4 Hz). `k1os-diag resonance --calibrate` wraps it. |
-| `TEST_RESONANCES` | **works** | `Runs the resonance test for a specified axis`, `Unsupported output '', only 'resonances' and 'raw_data' are supported` @~166.7k, `Resonances data written to` @166660, `Shaper calibration data written to  file` @165752, `Invalid NAME parameter`. `OUTPUT=resonances` and `OUTPUT=raw_data`, `NAME=`, `POINT=` supported. |
-| `BED_MESH_CALIBRATE` / `BED_MESH_PROFILE` / `BED_MESH_OUTPUT` | **works** | command names @257900 / @258353 / @254985; status strings `probed_matrix` @224378, `mesh_matrix` @224366, `profile_name` @247156. `BED_MESH_MAP` is **absent**; this tool uses the `bed_mesh` status object instead. |
-| `BED_MESH_CHECK` | **not available, and not a Kalico/Klipper command** | absent from zklippy strings and from the shipped Kalico docs (`G-Codes.md`, `Status_Reference.md`). It is a Creality/community/Shake&Tune-style helper. Replaced by `DIAG_MESH` / `k1os-diag mesh`. |
-| `[axis_twist_compensation]` | **not available - would fail to load** | zklippy contains the literal error `axis_twist_compensation is not ported` @250905; `AXIS_TWIST_COMPENSATION_CALIBRATE` is absent. Do not add this section to a zklippy printer config. |
-| `skew_correction` (`SKEW_PROFILE`, `CALIBRATE_SKEW`) | **not available** | no `skew_correction`, `SKEW_PROFILE`, `CALIBRATE_SKEW` strings in zklippy. `Skew_Correction.md` is Kalico's doc, not a zklippy feature. Cannot be installed as a Python extra (zklippy does not load Python extras). Bed mesh still compensates the measured bed shape. |
-| `save_variables`, `gcode_shell_command` | **not available** | no `save_variables`/`SAVE_VARIABLES`/`gcode_shell_command`/`GCODE_SHELL_COMMAND` strings. |
-| Shake&Tune / other Python Klipper extras | **cannot load** | zklippy is a Zig binary with no Python plugin loader. That is why the analyzer lives in Moonraker (Python) and uses stdlib only. |
-| `PHASE_CORRECTION_CALIBRATE/STATUS/ENABLE/DISABLE/...` | **present** | @257853/@255697 etc.; `phase_correction` section in `k1os_kalico.cfg`; `PHASE_CORRECTION_CALIBRATE` uses the toolhead ADXL345 (about 12 minutes). |
-
-Links: Kalico `nov2026` [resonance_tester.py](https://github.com/pellcorp/kalico/blob/nov2026/klippy/extras/resonance_tester.py),
-[shaper_calibrate.py](https://github.com/pellcorp/kalico/blob/nov2026/klippy/extras/shaper_calibrate.py),
-[Axis_Twist_Compensation.md](https://github.com/pellcorp/kalico/blob/nov2026/docs/Axis_Twist_Compensation.md),
-[Skew_Correction.md](https://github.com/pellcorp/kalico/blob/nov2026/docs/Skew_Correction.md),
-[G-Codes.md](https://github.com/pellcorp/kalico/blob/nov2026/docs/G-Codes.md),
-[Measuring_Resonances.md](https://github.com/pellcorp/kalico/blob/nov2026/docs/Measuring_Resonances.md).
-The zklippy source for the image is published with every release
-(`datel-os-vX.Y.Z-zklippy-src.tar.gz`, see `docs/LICENSES.md`); the capability
-checks above were made against the shipped binary's printable strings and the
-Kalico sources.
+| Capability | zklippy |
+|---|---|
+| `SHAPER_CALIBRATE`, `TEST_RESONANCES`, `MEASURE_AXES_NOISE` | work; `k1os-diag resonance` uses the first two |
+| `BED_MESH_CALIBRATE`, `BED_MESH_PROFILE`, `BED_MESH_OUTPUT` | work; `BED_MESH_MAP` is absent, this tool reads the `bed_mesh` status object |
+| `BED_MESH_CHECK` | not a Klipper command; `DIAG_MESH` and `k1os-diag mesh` take its place |
+| `PHASE_CORRECTION_*` | work, see [`docs/KALICO.md`](../../../docs/KALICO.md#calibration) |
+| `[axis_twist_compensation]` | not ported: do not add the section |
+| `skew_correction`, `save_variables`, `gcode_shell_command` | not ported |
+| Shake&Tune and other Python extras | cannot load; the analyzer here runs in Moonraker instead |
 
 ## Tests
 
@@ -339,56 +321,11 @@ Coverage:
 * compile: `py_compile` all Python files, macro names in `diagnostics.cfg`,
   section header in the Moonraker fragment.
 
-Latest result (host, Python 3.13; target is Python 3.12 stdlib):
-`k1os_diagnostics tests: 201 passed, 0 failed`.
+## Limitations
 
-## Hardware test suggestions and limitations
+`DIAG_STATUS` has run on a K1. **The resonance run through `k1os-diag resonance`
+has not been tried on a printer yet**; watch the first one.
 
-Not yet tested on the physical K1C by this workstream (no SSH). Suggested
-order after integrating the overlay:
-
-1. Deploy files, restart Moonraker, check `klippy.log`/`moonraker.log` for
-   component load errors; no Klipper restart is needed for the macros include
-   only if the include is already present (otherwise add
-   `[include /usr/share/k1os/diagnostics.cfg]` and restart Klipper).
-2. `DIAG_STATUS` and `DIAG_MESH` in the Mainsail console; watch for long
-   lines truncated at ~220 chars; confirm `RESPOND` lines appear. Compare
-   `DIAG_STATUS` output with `k1os-health` (temps, MCUs, TMC) and with Mainsail's
-   Bed Mesh panel (range/mean).
-3. SSH: `k1os-diag status`, `k1os-diag status --json | python3 -m json.tool`;
-   `k1os-diag mesh`, `k1os-diag mesh --json`; verify `bed_mesh.probed_matrix`
-   orientation against a known high/low corner (the code assumes rows=Y,
-   columns=X, as in Klipper's `bed_mesh.py`). Check mesh profile match,
-   no active mesh, and an unsaved calibration case if convenient.
-4. Offline analyzer on real data: run `TEST_RESONANCES AXIS=X OUTPUT=raw_data`
-   and/or `SHAPER_CALIBRATE` from the console, then `ls -l /tmp/*.csv` and
-   `k1os-diag analyze /tmp/<files> --output /usr/data/k1os/diagnostics`.
-   Verify the file names zklippy writes and that `--output` SVG/JSON are
-   readable (copy back with `scp`). Check pure-Python raw analysis timing on
-   the 912 MHz CPU for a 30-60 s raw file (expected a few seconds; FFT size is
-   capped at 2048 with block decimation to ~640 Hz). If it is slow, analyze
-   the default `OUTPUT=resonances` CSV instead (instant; it has only ~300
-   rows).
-5. `k1os-diag resonance --axis X` (preview, no motion): confirm Klipper
-   state/print/homed/ADXL checks and plan. With the toolhead clear and the
-   printer idle, `k1os-diag resonance --axis X --yes`, watch/hear the sweep
-   (~2 min), confirm CSV discovery (`Resonances data written to ...`) and
-   report files. Then Y (and optionally both X+Y, ~4.5 min total). Keep
-   `--wait` above the sweep duration. Note `TEST_RESONANCES` temporarily
-   disables input shaping during the test and Klipper restores it after.
-6. If zklippy writes its CSVs somewhere other than `/tmp` or names them
-   unexpectedly, the job error lists the searched directories and captured
-   Klipper responses; set `resonance_dirs` in `[k1os_diagnostics]`
-   (moonraker.conf) accordingly. `NAME=k1os_<timestamp>` is passed so files
-   should match `resonances_<axis>_k1os_*.csv` / `calibration_data_<axis>_k1os_*.csv`.
-7. `k1os-diag resonance --calibrate --axis X --yes` (optional): checks the
-   `SHAPER_CALIBRATE` path; remember the fit is only in memory until
-   `SAVE_CONFIG`.
-8. Confirm `k1os-diagnostics-moonraker.conf` got appended once to
-   `/usr/data/k1os/printer_data/config/moonraker.conf` and that a second boot
-   does not duplicate `[k1os_diagnostics]`.
-
-Limitations:
 * Resonance CSV discovery and `NAME=` behavior are based on Kalico source and
   zklippy strings, not a live run; the response/glob/snapshot fallbacks cover
   reasonable variations, and failures are explicit (no silent success).

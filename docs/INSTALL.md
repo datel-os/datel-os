@@ -75,7 +75,7 @@ KERNEL=dl/datel-os-vX.Y.Z-xImage ROOTFS=dl/datel-os-vX.Y.Z-rootfs.squashfs PRINT
 KERNEL=dl/datel-os-vX.Y.Z-xImage ROOTFS=dl/datel-os-vX.Y.Z-rootfs.squashfs PRINTER=root@<ip> tools/flash-slot2.sh --switch
 ```
 
-4. Restart. From stock **power the printer off and on** (the MCU firmware changes only on a cold start). From a running Datel OS a `reboot` is enough.
+4. Restart. From stock **power the printer off and on**. From a running Datel OS a `reboot` is enough.
 
 ## Updating from the screen
 
@@ -84,8 +84,6 @@ From Datel OS 1.2.0 on, Settings > System update on the touch screen asks GitHub
 Nothing is downloaded or written while a print runs or is paused, or while Klipper does not say whether one does. A system that is itself on trial does not install: the other slot holds the system its trial falls back to, so keep it first.
 
 The same over HTTP (Moonraker component `k1os_update`): `GET /server/k1os/update`, `POST /server/k1os/update/check`, `POST /server/k1os/update/install`; progress goes out as `notify_k1os_update_changed`. Over SSH: `k1os-update install <xImage> <rootfs.squashfs>`.
-
-Tested on 29 November 2026 from slot 1 (kept, the version made to read 1.0.1): the release v1.1.0 was downloaded and written into slot 2 in 50 s, both partitions read back equal to `SHA256SUMS`, the printer started slot 2 as a trial and passed the 23 checks of the release test, and a restart without keep went back to slot 1.
 
 ## Trial boot and keeping a slot
 
@@ -101,14 +99,14 @@ Without SSH the same is `SLOT_KEEP` in Mainsail's console, and `SLOT_STATUS` the
 
 While `tools/flash-slot2.sh --write` writes a slot, the first block of its kernel and of its system is zero, and the trial boot does not point the marker at such a slot: if the write breaks off, the running system stays the next boot, and `k1os-slot status` says that the other slot holds no system. Run `--write` again. A Datel OS up to 0.8.1 in the running slot does not make this check.
 
-What the trial boot does not cover: a kernel that hangs before the first service, for example because of the device tree. Then every boot goes to the new slot and only the USB mask-ROM boot swaps the marker back, see [Recovery](#recovery). A bootloader that counts the starts of a new slot and goes back by itself is built but has not run on a printer: [BOOTLOADER.md](BOOTLOADER.md).
+What the trial boot does not cover: a kernel that hangs before the first service, for example because of the device tree. Then every boot goes to the new slot and only the USB mask-ROM boot swaps the marker back, see [Recovery](#recovery). The [open bootloader](BOOTLOADER.md) counts the starts of a new slot and goes back by itself; it is installed by hand and runs on the reference printer.
 
 ## First start
 
 - The IP address may change. Datel OS identifies itself to the DHCP server with the MAC address, like stock, but routers differ. Find the printer by its host name `datel` or by the Moonraker port 7125.
 - Wi-Fi settings are copied from stock on the first start (`/usr/data/wpa_supplicant.conf` to `/usr/data/k1os/`). Later changes do not propagate between the systems.
 - Mainsail is at `http://<ip>/`. The camera and the printer name are registered automatically.
-- **Klipper:** the stock configuration is converted to Kalico once and the three MCUs get the open firmware on the first cold start, about 10 s. After a warm restart from stock the main MCU stays in shutdown; `k1os-mcu-recovery` sends the one `FIRMWARE_RESTART` that fixes it. When Klipper is ready for the first time, `k1os-first-tare` measures the zero of the load cells under the bed and saves it, which restarts Klipper once more: leave the bed empty until then. Homing before that stops with "reference_tare_counts not calibrated". Calibration and fans are described in [KALICO.md](KALICO.md).
+- **Klipper:** the stock configuration is converted once and the three MCUs get the open firmware, about 10 s. After a warm restart from stock the main MCU stays in shutdown; `k1os-mcu-recovery` sends the one `FIRMWARE_RESTART` that fixes it. When Klipper is ready for the first time, `k1os-first-tare` measures the zero of the load cells under the bed and saves it, which restarts Klipper once more: leave the bed empty until then. Homing before that stops with "reference_tare_counts not calibrated". Calibration and fans are described in [KALICO.md](KALICO.md).
 - **Slicer:** add `TIMELAPSE_TAKE_FRAME` to the layer change G-code if you want timelapses, see [CAMERA.md](CAMERA.md). OrcaSlicer's device tab needs the camera "K1 (snapshots)".
 
 ## Datel OS in both slots
@@ -119,16 +117,18 @@ Once Datel OS runs from slot 2 and you are happy with it, the same images can go
 SLOT=1 KERNEL=… ROOTFS=… PRINTER=root@<ip> tools/flash-slot2.sh --write
 ```
 
-followed by `--switch` and a reboot. `SLOT=` names the target; the script refuses to write into the running slot. From then on A/B serves Datel OS alone: an update goes into the slot that is not running, and the trial boot falls back to the previous Datel OS. Stock is gone from the printer at that point, and with it the display, so keep the backup.
+followed by `--switch` and a reboot. `SLOT=` names the target; the script refuses to write into the running slot. From then on A/B serves Datel OS alone: an update goes into the slot that is not running, and the trial boot falls back to the previous Datel OS. Stock is gone from the printer at that point, so keep the backup.
 
 ## Going back to stock
 
-- While stock is still in the other slot: power the printer off and on before `k1os-slot keep` was run, or `k1os-slot release` and reboot afterwards. Stock reflashes the MCU firmware itself.
+Stock with a network connection updates itself and writes the update into the other slot, over Datel OS (it did so on 29 November 2026). Keep it off the network if you want to come back.
+
+- While stock is still in the other slot: power the printer off and on before `k1os-slot keep` was run, or `k1os-slot release` and reboot afterwards. Stock reflashes the MCU firmware itself, on a start after a power-off; after a warm restart it reports "MCU Protocol error".
 - When both slots hold Datel OS: write the backed-up kernel and system back from the running Datel OS into the other slot, then `k1os-slot release` and reboot. `k1os-slot status` names the running slot; never write that one. Running from slot 2 (`ota:kernel2`) the other slot is `mmcblk0p5` and `mmcblk0p7`: `ssh root@<ip> "dd of=/dev/mmcblk0p5" < mmcblk0p5.bin`, the same for p7. Running from slot 1 (`ota:kernel`) it is `mmcblk0p6` and `mmcblk0p8`, with the same two backup files (stock started from slot 2 has not been tried here).
 
 ## Recovery
 
-If the printer no longer boots from either slot, the Ingenic mask-ROM USB boot loads a bootloader over the mainboard's micro USB port and can swap the marker (`usbboot --swap-ota`) or read and write partitions. Tool and procedure: [tools/usbboot/README.md](../tools/usbboot/README.md). It was needed once on the S12 board, on 14 November 2026: the marker swap brought the printer back from a kernel that stopped before the first service.
+If the printer no longer boots from either slot, the Ingenic mask-ROM USB boot loads a bootloader over the mainboard's micro USB port and can swap the marker (`usbboot --swap-ota`) or read and write partitions. Tool and procedure: [tools/usbboot/README.md](../tools/usbboot/README.md). It was needed once, on 14 November 2026: the marker swap brought the printer back from a kernel that stopped before the first service.
 
 ## The `.ota.img` package
 
@@ -140,6 +140,6 @@ The stock updater takes it. On 23 November 2026, on the reference printer with s
 /etc/ota_bin/local_ota_update.sh /usr/data/tmp/CR4CU220812S11_ota_img_V9.X.Y.Z.img
 ```
 
-It unpacked the package, wrote the kernel and the system into slot 2 in 44 s (both read back equal to the build) and pointed the marker at slot 2. After a restart Datel OS came up as a trial, and `SLOT_KEEP` (there as `curl -X POST http://<ip>/server/k1os/slot/keep`) kept it without SSH. Klipper needed the one `FIRMWARE_RESTART` that a warm restart from stock always needs.
+It unpacked the package, wrote the kernel and the system into slot 2 in 44 s (both read back equal to the build) and pointed the marker at slot 2. After a restart Datel OS came up as a trial, and `SLOT_KEEP` (there as `curl -X POST http://<ip>/server/k1os/slot/keep`) kept it without SSH.
 
 Not tried: the touchscreen's own update from a USB stick, which is what would start that script on a printer nobody has SSH on. The script does not compare versions in any way that matters (`[ 1.3.3.46 -ge 9.X.Y.Z ]` is an error in its shell and counts as "older"), so the package's version is no obstacle either way.
