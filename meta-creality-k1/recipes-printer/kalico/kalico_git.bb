@@ -10,6 +10,7 @@ SRC_URI = "git://github.com/pellcorp/kalico.git;protocol=https;branch=nov2026 \
            file://klipper.service \
            file://k1os_kalico.cfg \
            file://pause_resume.cfg \
+           file://nozzle_brush.cfg \
            file://k1os-kalico-config \
            file://k1os-kalico-config.service \
            file://k1os-kalico-config-test.py \
@@ -71,6 +72,7 @@ do_install() {
     install -m 0644 ${UNPACKDIR}/k1os_kalico.cfg ${D}${sysconfdir}/k1os/k1os_kalico.cfg
     install -d ${D}${datadir}/k1os
     install -m 0644 ${UNPACKDIR}/pause_resume.cfg ${D}${datadir}/k1os/pause_resume.cfg
+    install -m 0644 ${UNPACKDIR}/nozzle_brush.cfg ${D}${datadir}/k1os/nozzle_brush.cfg
 }
 
 FILES:${PN}-common = "${KLIPPER_DIR}/config ${KLIPPER_DIR}/docs \
