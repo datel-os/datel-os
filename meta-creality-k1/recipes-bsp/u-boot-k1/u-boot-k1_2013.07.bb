@@ -4,24 +4,17 @@ stock K1 bootloader from), with a Creality K1 board: eMMC on MSC0, the K1 partit
 table, the stock RTOS splash hand-off in the SPL, and a U-Boot stage that picks the \
 A/B slot from the ota marker with a boot counter in the environment (k1slot). \
 Built for study and for RAM boot over USB; see docs/BOOTLOADER.md before writing it to the eMMC."
-HOMEPAGE = "https://github.com/NebulaOS-KE/NebulaOS-kernel"
+HOMEPAGE = "https://github.com/datel-os/datel-uboot"
 LICENSE = "GPL-2.0-only"
 LIC_FILES_CHKSUM = "file://COPYING;md5=1707d6db1d42237583f50183a5651ecb"
 
-# Ingenic's SDK as NebulaOS publishes it for the Ender-3 V3 KE, directory
-# u-boot/; that directory has not changed since the repository's first commit.
-# (Datel OS's kernel came from the same tree up to 0.5.1; it is now
-# datel-os/datel-linux, which has no bootloader.)
-SRC_URI = "git://github.com/NebulaOS-KE/NebulaOS-kernel.git;protocol=https;branch=openke;subpath=u-boot \
-           file://creality_k1.h \
-           file://boards-creality_k1.cfg \
-           file://board/ \
-           file://0001-spl-jzsdhci-creality-k1-rtos-slot-and-lcm-id.patch \
-           file://0002-main-fall-back-to-the-built-in-bootcmd.patch \
-          "
-SRCREV = "d86790d2e23178e52054c71562f9c40994a5469b"
+# main of datel-os/datel-uboot: Ingenic's SDK as its first commit, then what the
+# K1 needs (the board, k1slot, the SPL's changes) as commits on top of it. That
+# repository's README lists them; there are no patches here.
+SRC_URI = "git://github.com/datel-os/datel-uboot.git;protocol=https;branch=main"
+SRCREV = "8d53181f49f07617a3d65a871c47bedb290961a0"
 PV = "2013.07+git"
-S = "${UNPACKDIR}/u-boot"
+S = "${UNPACKDIR}/${BP}"
 B = "${S}"
 
 COMPATIBLE_MACHINE = "creality-k1"
@@ -44,16 +37,7 @@ EXTRA_OEMAKE = 'CROSS_COMPILE=${TARGET_PREFIX} CC="${TARGET_PREFIX}gcc ${TOOLCHA
                 HOSTCC="${BUILD_CC} ${BUILD_CFLAGS} ${BUILD_LDFLAGS}" HOSTSTRIP=true'
 
 do_configure() {
-    install -m 0644 ${UNPACKDIR}/creality_k1.h ${S}/include/configs/creality_k1.h
-    rm -rf ${S}/board/ingenic/creality_k1
-    install -d ${S}/board/ingenic/creality_k1
-    install -m 0644 ${UNPACKDIR}/board/* ${S}/board/ingenic/creality_k1/
-    grep -q '^creality_k1[[:space:]]' ${S}/boards.cfg || cat ${UNPACKDIR}/boards-creality_k1.cfg >> ${S}/boards.cfg
-    # The tree knows compilers up to GCC 12 (include/linux/compiler-gccN.h);
-    # newer ones need the same header, or even autoconf.mk comes out empty.
-    for v in 13 14 15 16; do
-        [ -f ${S}/include/linux/compiler-gcc$v.h ] || cp ${S}/include/linux/compiler-gcc12.h ${S}/include/linux/compiler-gcc$v.h
-    done
+    :
 }
 
 # "make <board>_config" must run alone: the generated include/config.h gets
@@ -65,10 +49,8 @@ do_compile() {
     rm -rf ${WORKDIR}/build-out
     for cfg in ${UBOOT_K1_CONFIGS}; do
         oe_runmake distclean
-        # The version by hand. Left alone the tree asks git, and what bitbake
-        # unpacks is the files of SRCREV under a HEAD at the branch's tip: the
-        # binaries then name a commit they were not built from, and change
-        # when the branch moves.
+        # The version by hand: left alone the tree asks git, and the answer
+        # depends on what this build did to the checkout.
         echo "-k1-g$(echo ${SRCREV} | cut -c1-9)" > ${S}/.scmversion
         oe_runmake -j1 ${cfg}_config
         oe_runmake
