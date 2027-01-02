@@ -139,6 +139,8 @@ scrape_configs:
       - targets: ["<ip>:9101"]
 ```
 
+A dashboard for Grafana is in [grafana/datel-os.json](grafana/datel-os.json): print, temperatures, motion and MCUs, the system, the supervisor. In Grafana, open Dashboards > New > Import and upload the file, then choose the Prometheus data source and the printer at the top. It is written for Datel OS 2.1.0; on an older version some panels stay empty. Panels about a running print, such as the step lead and the motor drivers, are empty while the printer is idle.
+
 ## A look at the processes
 
 `htop` is in the image. Over SSH it shows what each process takes of the two CPUs and of the memory at this moment; `H` lists the threads of a process one by one. The health line and the flight recorder say what happened earlier, `htop` what happens now. Its settings are kept in `/usr/data/k1os/htoprc` (`HTOPRC`, set at login), because root's home directory is on the read-only root file system.
