@@ -30,9 +30,10 @@ SRC_URI[lvgl.sha256sum] = "5ceff62b9d773b9c7b6e4f5ff062433c38283a5cc902ebff31dcc
 # switch for the Prometheus metrics export and drawing into the page of the
 # framebuffer that is not shown (no tearing; it needs the kernel's two pages,
 # and with one page it draws as before), a scrolled list in half the time,
-# networks set up for WPA3, the texts in 13 languages, and the Z offset saved
-# after a print
-SRCREV_ui = "5c0727c21f1da8e19c1f3697c867fc59d4b31d47"
+# networks set up for WPA3, the texts in 13 languages, the Z offset saved
+# after a print, and the G-code in 3D: a preview of any file, and the print in
+# progress on Home
+SRCREV_ui = "8f09e1fd2f8f8884e9c9860c6e4214bcea1c552c"
 SRCREV_FORMAT = "ui"
 PV = "0.5+git"
 
